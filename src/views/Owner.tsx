@@ -316,9 +316,9 @@ function TruckCard({ s, ds, startOpen }: { s: any; ds: any[]; startOpen?: boolea
           </div>
         </div>
 
-        {s.ask && !reply && <div id={`asked-${s.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">⏳ Asked {sender} {when(s.ask.at, now)}.<span className="block">🤖 {reminded ? `Assistant reminded ${sender} at ${time(s.ask.at + REMIND_H * 3600000)}. Still no reply.` : `Assistant reminds ${sender} if there is no reply in ${REMIND_H} hours.`}</span></div>}
+        {s.ask && !reply && <div id={`asked-${s.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">⏳ Asked {sender} {when(s.ask.at, now)}.{reminded && <span className="block">⏰ No reply after {REMIND_H} hours.</span>}</div>}
         {reply && <div id={`reply-${s.id}`} className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-950">💬 <b>{byText}</b>, {when(reply.at, now)}: “{REPLIES[reply.kind].label}{reply.dueAt ? `, by ${dayLabel(reply.dueAt)}` : ''}”</div>}
-        {reply && !ready.length && <div className="text-xs text-slate-600">🤖 They say they sent it all. Compare their loading photo with your stack photo, then choose below.</div>}
+        {reply && !ready.length && <div className="text-xs text-slate-600">💡 They say they sent it all. Compare their loading photo with your stack photo, then choose below.</div>}
 
         {ready.length > 0 && (!needsReply || reply) ? (
           <div className="space-y-1.5">
@@ -381,10 +381,10 @@ function PromiseCard({ d, s }: { d: any; s: any }) {
       <div id={`agent-${d.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">{d.came
         ? `📦 ${sender} sent the ${d.qty} in ${loadName(d.came.load)}. ${d.came.by} counted them: all there, ${when(d.came.at, now)}. Accept, and the accountant notes it on the first bill.`
         : carrying ? `🚚 ${sender} marked ${loadName(carrying.id)} as carrying these ${d.qty}. ${carrying.sentAt ? 'On the way.' : 'Being loaded.'}`
-        : guess ? `🤖 ${loadName(guess.id)} from ${sender} had ${shortItem(d.item)}, but they did not mark it as these ${d.qty}. Is it?`
-        : late ? `🤖 Due ${dayLabel(d.decision.dueAt)} and nothing came. Assistant reminded ${sender} on WhatsApp at ${time(d.decision.dueAt)}.`
-        : delivers ? `🤖 ${sender} marks the truck that carries it. Assistant reminds them on ${dayLabel(d.decision.dueAt)} if nothing comes.`
-        : `🤖 Assistant reminds you on ${dayLabel(d.decision.dueAt)}.`}</div>
+        : guess ? `🔎 ${loadName(guess.id)} from ${sender} had ${shortItem(d.item)}, but they did not mark it as these ${d.qty}. Is it?`
+        : late ? `⏰ Late: due ${dayLabel(d.decision.dueAt)} and nothing came from ${sender}.`
+        : delivers ? `📅 ${sender} marks the truck that carries it. Due ${dayLabel(d.decision.dueAt)}; shows Late if nothing comes.`
+        : `📅 Due ${dayLabel(d.decision.dueAt)}; shows Late if nothing comes.`}</div>
       {(d.came || guess) && <div className="flex gap-2">
         <button id={`settle-${d.id}`} onClick={() => dispatch({ type: 'SETTLE', diffId: d.id, note: `Came in ${loadName((d.came?.load) || guess.id)}`, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>✓ Accept: it came</button>
         {guess && <button id={`broken-${d.id}`} onClick={() => dispatch({ type: 'PROMISE_BROKEN', diffId: d.id, actor: 'Owner' })} className={`${btn} border border-slate-300 bg-white`}>No</button>}

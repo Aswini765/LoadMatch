@@ -393,7 +393,7 @@ function PartnerOwner({ partyId }: { partyId: string }) {
               <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">📦 {COMPANY.name} sent them in {loadName(came[0].came.load)}. {came[0].came.by} counted them: all there.</div>
               <button id={`co-accept-${s.id}`} onClick={() => came.forEach((d: any) => dispatch({ type: 'SETTLE', diffId: d.id, note: `Customer accepted: came in ${loadName(d.came.load)}`, actor: 'Owner' }))} className={`${b} bg-emerald-600 text-white`}>✓ Accept: it came</button>
             </> : <>
-              {s.coAsk && !reply && <div id={`co-asked-${s.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">⏳ Asked {COMPANY.name} {when(s.coAsk.at, now)}.<span className="block">🤖 Assistant reminds them if there is no reply in 2 hours.</span></div>}
+              {s.coAsk && !reply && <div id={`co-asked-${s.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">⏳ Asked {COMPANY.name} {when(s.coAsk.at, now)}.</div>}
               {reply && <div id={`co-reply-${s.id}`} className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-950">💬 <b>{COMPANY.name}</b>, {when(reply.at, now)}: “{REPLIES[reply.kind].label}{reply.dueAt ? `, by ${dayLabel(reply.dueAt)}` : ''}”</div>}
               {!s.coAsk && <div id={`co-what-${s.id}`} className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 space-y-0.5">
                 <div className="font-bold">📋 Your store counted it: {coWhat(open)}</div>
@@ -406,7 +406,7 @@ function PartnerOwner({ partyId }: { partyId: string }) {
               </div>}
               {!s.coAsk && keep === s.id && <div className="rounded-lg border-2 border-rose-200 bg-rose-50 p-2 space-y-2 text-xs text-rose-950"><div>You take the {coWhat(open)} ({lakh(value)}) yourselves. {COMPANY.name} is not told.</div><button id={`co-keep-ok-${s.id}`} onClick={() => decide(s.id, 'accept')} className={`${b} bg-rose-600 text-white`}>Yes, don't send</button></div>}
               {reply && sug && <button id={`co-apply-${s.id}`} onClick={() => decide(s.id, sug, reply.dueAt || undefined)} className={`${b} bg-emerald-600 text-white`}>✓ {CO_ACTIONS[sug]}{sug === 'next_truck' && reply.dueAt ? ` · by ${dayLabel(reply.dueAt)}` : ''}</button>}
-              {reply && !sug && <div className="text-xs text-slate-600">🤖 They say they loaded it all. Compare their loading photo with your stack photo, then choose below.</div>}
+              {reply && !sug && <div className="text-xs text-slate-600">💡 They say they loaded it all. Compare their loading photo with your stack photo, then choose below.</div>}
               {reply && <button id={`co-more-${s.id}`} onClick={() => { setMore(more === s.id ? '' : s.id); setPick(''); setDue(null); }} className="text-xs font-bold text-slate-500 underline cursor-pointer">{more === s.id ? '▲ Close' : '▼ Other options'}</button>}
               {more === s.id && <div id={`co-opts-${s.id}`} className="space-y-1.5 border-t border-slate-100 pt-2">
                 {Object.keys(CO_ACTIONS).map((a) => <button key={a} id={`co-opt-${s.id}-${a}`} onClick={() => (a === 'next_truck' ? (setPick(a), setDue(null)) : decide(s.id, a))} className={`w-full text-left rounded-lg border-2 px-3 py-2 text-xs font-bold cursor-pointer ${pick === a ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white'}`}>{a === 'next_truck' ? '📦 ' : a === 'pay_less' ? '🧾 ' : '❌ '}{CO_ACTIONS[a]}{a !== 'next_truck' ? ` · ${lakh(value)}` : ''}</button>)}
@@ -513,7 +513,7 @@ export function SenderReply({ id, token }: { id: string; token: string }) {
   const valid = s && s.ask && s.ask.token === token;
   const ds = valid ? diffsOf(state, s.id).filter((d: any) => d.kind !== 'excess') : [];
   const p = valid ? party(s.party) : null;
-  const phone = String(p?.phone || '9845004321').slice(-4);
+  const phone = String((p as any)?.phone || '9845004321').slice(-4);
   const answer = (k: string, dueAt?: number) => dispatch({ type: 'SENDER_REPLY', id: s.id, token, kind: k, dueAt, by: `Owner, ${p?.name}`, actor: p?.name });
   const b = 'w-full min-h-[52px] rounded-xl text-sm font-bold cursor-pointer flex items-center gap-2 px-3';
   return (

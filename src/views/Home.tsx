@@ -21,7 +21,7 @@ export default function Home({ go, who, pick, co }: { go: Go; who?: string; pick
   const toCount = cc ? cc.staff : state.shipments.filter((s: any) => !s.receipt && !s.cancelledAt && countedByUs(s) && (s.flow !== 'transfer' || s.sentAt)).length;
   const roles = [
     { id: 'staff', icon: Truck, title: 'Staff', who: 'One person at each unit', what: 'Never types. Sends a truck with two photos (challan and number plate). Counts what arrives with “All came” or “Something is wrong” (tap or speak). Answers the owner’s question with one tap.', n: toCount + loading, nLabel: late ? `to load or count · ${late} late` : 'to load or count' },
-    { id: 'owner', icon: Scale, title: 'Owner', who: 'Sees everything, decides', what: 'One card per truck with a difference: ask the sender, read their answer, tap the one suggested step. An assistant chases replies and late promises.', n: cc ? cc.owner : decide, nLabel: 'to decide' },
+    { id: 'owner', icon: Scale, title: 'Owner', who: 'Sees everything, decides', what: 'One card per truck with a difference: ask the sender, read their answer, tap the one suggested step. A promise past its date shows as Late.', n: cc ? cc.owner : decide, nLabel: 'to decide' },
     { id: 'accountant', icon: Calculator, title: 'Accountant', who: 'Does the paperwork', what: 'Gets a to-do list from the owner\'s decisions: debit note to a supplier, credit note or bill for a customer. Ticks each one when done in Tally. Also gets the report and one Tally file.', n: cc ? cc.accountant : state.drafts.filter((d: any) => d.status === 'pending' && d.diffId).length, nLabel: 'to do' },
   ];
 

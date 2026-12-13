@@ -28,7 +28,7 @@ const SOPS: [string, string[]][] = [
     'Their answer, with their own date, comes back with ONE suggested step, e.g. “Our unit sends it in the next truck · by Sun 29 Nov”. Other options: plain choices (next truck, transporter pays, supplier pays, we take the loss).',
     'When the truck carrying the owed goods is counted, the card says so: ✓ Accept. The accountant then notes it on the first bill.',
     'Only 3 things show at a time; “Show more” for the rest. Tap any truck (underlined, ›) to read it: truck, driver, each step with its time, items sent and counted, photos.',
-    '🤖 The assistant reminds a sender who has not replied, watches the next trucks for promised goods, and reminds them when a promise is late.',
+    '📅 Every promise has a date. If nothing comes by then, the card shows Late.',
     'Extra goods and accidents get a suggestion straight away. Anything that costs money goes to the accountant.',
     'Staff requests: Yes or No, with a note. Things with nothing to do are under “Also today”.',
   ]],
