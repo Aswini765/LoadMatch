@@ -766,10 +766,16 @@ export function reducer(state: any, action: any): any {
     // The owner sends the ready entries to the accountant (printable report + Tally file). The owner's decision
     // is the approval; a sent entry is kept with the pack it went in.
     // The owner tells the receiver a truck is coming: our other unit (in the app) or a customer (WhatsApp). Staff don't.
+    // the customer is on LoadMatch, but the owner still tells them on WhatsApp that their count shows a difference
+    case 'CO_TOLD': {
+      const s = shipmentOf(state, action.id);
+      if (!s || !s.receipt || actor !== 'Owner') return state;
+      return putShipment(state, audit({ ...s, coToldAt: at }, at, actor, 'CO_TOLD', 'Owner told the customer about the difference on WhatsApp.'));
+    }
     case 'LINK_SENT': {
       const s = shipmentOf(state, action.id);
       if (!s || !s.sentAt || s.receipt || actor !== 'Owner') return state;
-      return putShipment(state, audit({ ...s, linkSentAt: at }, at, actor, 'LINK_SENT', 'Owner sent the count link to the customer.'));
+      return putShipment(state, audit({ ...s, linkSentAt: at }, at, actor, 'LINK_SENT', s.coSaved ? 'Owner told the customer on WhatsApp; the truck is in their LoadMatch.' : 'Owner sent the count link to the customer.'));
     }
 
     // The accountant marks a to-do (debit note, credit note, bill…) done; the owner or accountant can send the rest as a pack

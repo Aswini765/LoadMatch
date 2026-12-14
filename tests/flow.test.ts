@@ -647,4 +647,21 @@ test('"we loaded it all": no automatic step; the owner checks photos and decides
   assert.equal(diffsOf(s, id).length, 0);
 });
 
+test('a customer on LoadMatch is still told on WhatsApp: when the truck leaves and when their count differs', () => {
+  let s = buildInitialState();
+  const send = (st: any) => { st = run(st, { type: 'CREATE_SHIPMENT', flow: 'outbound', fromUnit: 'BLR', party: 'deccan', truckNo: 'KA 1', ref: 'INV-1', lines: [{ item: 'BOX-NL', qty: 10 }] }); const id = lastShip(st).id; return [run(st, { type: 'LOADING', id, point: 'Dock 1', phase: 'start' }, { type: 'LOADING', id, phase: 'end' }, { type: 'SEND_TO_RECEIVER', id, token: 'tok123' }), id]; };
+  let a: string, b: string;
+  [s, a] = send(s) as any;
+  s = run(s, { type: 'CO_SAVE', id: a });
+  [s, b] = send(s) as any;
+  s = run(s, { type: 'LINK_SENT', id: b, actor: 'Owner' });
+  assert.ok(shipmentOf(s, b).coSaved && shipmentOf(s, b).linkSentAt);
+  s = run(s, { type: 'SUBMIT_RECEIPT', id: b, token: 'tok123', by: 'Ramesh', lines: { L1: { counted: 8, damaged: 0 } } });
+  assert.equal(diffsOf(s, b).length, 1);
+  s = run(s, { type: 'CO_TOLD', id: b, actor: 'Store' });
+  assert.ok(!shipmentOf(s, b).coToldAt, 'only the owner tells');
+  s = run(s, { type: 'CO_TOLD', id: b, actor: 'Owner' });
+  assert.ok(shipmentOf(s, b).coToldAt);
+});
+
 console.log(`\n${passed} tests passed`);

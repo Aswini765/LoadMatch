@@ -103,6 +103,11 @@ const shortItem = (code: string) => item(code)?.name.split(',')[0] || code;
 const ico = (code: string) => (/^PLY/.test(code) ? '🟫' : /^BOX/.test(code) ? '📦' : /^LOG/.test(code) ? '🪵' : '📜');
 const dueText = (ms: number) => new Date(ms).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const REMIND_H = 2;
+// WhatsApp texts: the first truck carries the count link; a customer already on LoadMatch is told it is in their app
+const sentMsg = (s: any, state: any) => s.coSaved
+  ? `${COMPANY.name}: ${loadName(s.id)} is on the way (truck ${s.truckNo}). It is already in your LoadMatch; your store counts it there when it arrives.\n${appLink(receiverPath(s, state.settings))}`
+  : `${COMPANY.name}: ${loadName(s.id)} is on the way (truck ${s.truckNo}). When it reaches you, open this link, tap Truck arrived and count:\n${appLink(receiverPath(s, state.settings))}`;
+const diffMsg = (s: any, ds: any[]) => `${COMPANY.name}: your count of ${loadName(s.id)} (truck ${s.truckNo}) shows ${qtyText(ds)} against our challan. Please check in your LoadMatch and decide there; ask us if you need our side.`;
 
 function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
   const { state, dispatch } = useStore();
@@ -121,7 +126,8 @@ function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
     if (s.coSaved && !s.byPartner && s.receipt && openDs.length) {
       if (s.coAsk && !s.coAsk.reply) rows.push({ kind: 'coask', at: s.coAsk.at, s, openDs });
       else if (s.coAsk?.reply) info.push({ id: s.id, at: s.coAsk.reply.at, icon: '⏳', title: `${loadName(s.id)} · ${qtyText(openDs)} · ${party(s.party).name} is deciding`, sub: `You answered: ${REPLIES[s.coAsk.reply.kind].label}` });
-      else info.push({ id: s.id, at: s.receipt.at, icon: '🔢', title: `${loadName(s.id)} · counted by ${party(s.party).name}`, sub: 'Their owner decides whether to send you the result' });
+      else if (!s.coToldAt) rows.push({ kind: 'codiff', at: s.receipt.at, s, openDs });
+      else info.push({ id: s.id, at: s.coToldAt, icon: '💬', title: `${loadName(s.id)} · ${qtyText(openDs)} · told ${party(s.party).name} on WhatsApp`, sub: 'Their owner decides in their LoadMatch' });
     } else if (s.receipt && openDs.length) rows.push({ kind: 'truck', at: s.ask?.reply?.at || s.receipt.at, s, openDs });
     else if (s.receipt && now - s.receipt.at < 24 * 3600000 && !ds.length) info.push({ id: s.id, at: s.receipt.at, icon: '✅', title: `${loadName(s.id)} · all matched`, sub: `${route(s)} · counted by ${s.receipt.by}` });
     for (const d of ds) {
@@ -134,9 +140,9 @@ function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
     // our other unit sees a truck as soon as it leaves; the owner is only told
     if (s.flow === 'transfer' && s.sentAt && !s.receipt && !s.returning) info.push({ id: s.id, at: s.arrivedAt || s.sentAt, icon: s.arrivedAt ? '📍' : '🚚', title: s.arrivedAt ? `${loadName(s.id)} reached ${route(s).split(' → ')[1]}` : `${loadName(s.id)} left ${route(s).split(' → ')[0]} for ${route(s).split(' → ')[1]}`, sub: s.arrivedAt ? `Being counted · truck ${s.truckNo}` : `${route(s).split(' → ')[1]} sees it in the app · truck ${s.truckNo}` });
     // a customer outside the app gets the count link once; after they save one truck, later trucks go straight into their LoadMatch
-    if (s.flow === 'outbound' && s.sentAt && !s.receipt && s.coSaved) info.push({ id: s.id, at: s.sentAt, icon: '📲', title: `${loadName(s.id)} · in ${party(s.party).name}'s LoadMatch`, sub: `Their store counts it from their app · truck ${s.truckNo}` });
+    if (s.flow === 'outbound' && s.sentAt && !s.receipt && s.coSaved && s.linkSentAt) info.push({ id: s.id, at: s.sentAt, icon: '📲', title: `${loadName(s.id)} · in ${party(s.party).name}'s LoadMatch · told on WhatsApp`, sub: `Their store counts it from their app · truck ${s.truckNo}` });
     if (s.byPartner && s.sentAt && !s.receipt) info.push({ id: s.id, at: s.sentAt, icon: '🚚', title: `${loadName(s.id)} · ${party(s.party).name} is sending a truck to ${route(s).split(' → ')[1]}`, sub: `Sent from their LoadMatch · truck ${s.truckNo}` });
-    if (s.flow === 'outbound' && s.sentAt && !s.receipt && !s.linkSentAt && !s.coSaved) rows.push({ kind: 'link', at: s.sentAt, s });
+    if (s.flow === 'outbound' && s.sentAt && !s.receipt && !s.linkSentAt) rows.push({ kind: 'link', at: s.sentAt, s });
     if (s.flow === 'outbound' && s.sentAt && !s.receipt && s.linkSentAt && !s.coSaved) info.push({ id: s.id, at: s.linkSentAt, icon: '💬', title: `${loadName(s.id)} · link sent to ${party(s.party).name}`, sub: `Waiting for their count · truck ${s.truckNo}` });
   }
   for (const r of state.requests || []) if (r.status === 'pending') rows.push({ kind: 'req', at: r.at, r });
@@ -154,11 +160,18 @@ function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
         if (x.kind === 'truck') return <TruckCard key={x.s.id} s={x.s} ds={x.openDs} startOpen={Boolean(initialId && (initialId === x.s.id || x.openDs.some((d: any) => d.id === initialId)))} />;
         if (x.kind === 'promise') return <PromiseCard key={x.d.id} d={x.d} s={x.s} />;
         if (x.kind === 'coask') return <CoAskCard key={x.s.id} s={x.s} ds={x.openDs} />;
+        if (x.kind === 'codiff') return (
+          <div key={x.s.id} id={`row-codiff-${x.s.id}`} className="bg-white border border-slate-200 border-l-4 border-l-amber-500 rounded-xl p-3 flex items-center gap-3">
+            <span className="text-2xl">⚠️</span>
+            <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setSheet(x.s.id)}><div className="text-sm font-bold text-slate-900 underline decoration-dotted">{loadName(x.s.id)} · {party(x.s.party).name} counted {qtyText(x.openDs)} ›</div><div className="text-xs text-slate-500">Their owner decides in their LoadMatch: tell them on WhatsApp · {when(x.at, now)}</div></div>
+            <a id={`co-told-${x.s.id}`} href={shareWhatsApp(diffMsg(x.s, x.openDs))} target="_blank" rel="noreferrer" onClick={() => dispatch({ type: 'CO_TOLD', id: x.s.id, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>💬 Tell on WhatsApp</a>
+          </div>
+        );
         if (x.kind === 'link') return (
           <div key={x.s.id} id={`row-link-${x.s.id}`} className="bg-white border border-slate-200 border-l-4 border-l-violet-500 rounded-xl p-3 flex items-center gap-3">
             <span className="text-2xl">🚚</span>
-            <div className="flex-1 min-w-0 cursor-pointer" id={`open-${x.s.id}`} onClick={() => setSheet(x.s.id)}><div className="text-sm font-bold text-slate-900 underline decoration-dotted">{loadName(x.s.id)} left for {party(x.s.party).name} ›</div><div className="text-xs text-slate-500">They are not in the app: send them the count link · {when(x.at, now)}</div></div>
-            <a id={`send-link-${x.s.id}`} href={shareWhatsApp(`${COMPANY.name}: ${loadName(x.s.id)} is on the way (truck ${x.s.truckNo}). When it reaches you, open this link, tap Truck arrived and count:\n${appLink(receiverPath(x.s, state.settings))}`)} target="_blank" rel="noreferrer" onClick={() => dispatch({ type: 'LINK_SENT', id: x.s.id, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>💬 Send to receiver</a>
+            <div className="flex-1 min-w-0 cursor-pointer" id={`open-${x.s.id}`} onClick={() => setSheet(x.s.id)}><div className="text-sm font-bold text-slate-900 underline decoration-dotted">{loadName(x.s.id)} left for {party(x.s.party).name} ›</div><div className="text-xs text-slate-500">{x.s.coSaved ? `Already in their LoadMatch: tell them on WhatsApp too` : 'They are not in the app: send them the count link'} · {when(x.at, now)}</div></div>
+            <a id={`send-link-${x.s.id}`} href={shareWhatsApp(sentMsg(x.s, state))} target="_blank" rel="noreferrer" onClick={() => dispatch({ type: 'LINK_SENT', id: x.s.id, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>💬 {x.s.coSaved ? 'Tell on WhatsApp' : 'Send to receiver'}</a>
           </div>
         );
         const r = x.r;
@@ -242,7 +255,7 @@ function CoAskCard({ s, ds }: { s: any; ds: any[] }) {
   const [due, setDue] = useState<number | null>(null);
   const [sheet, setSheet] = useState(false);
   const who = party(s.party).name;
-  const answer = (kind: string, dueAt?: number) => dispatch({ type: 'CO_REPLY', id: s.id, kind, dueAt, actor: 'Owner' });
+  const answer = (kind: string, dueAt?: number) => { dispatch({ type: 'CO_REPLY', id: s.id, kind, dueAt, actor: 'Owner' }); window.open(shareWhatsApp(`${COMPANY.name} on ${loadName(s.id)} (truck ${s.truckNo}): ${REPLIES[kind].label}${dueAt ? ` by ${dueText(dueAt)}` : ''}. Our answer is in your LoadMatch; please decide there.`), '_blank'); };
   const b = 'w-full min-h-[44px] rounded-xl text-sm font-bold cursor-pointer px-3';
   return (
     <div id={`coask-${s.id}`} className="bg-white border border-slate-200 border-l-4 border-l-sky-500 rounded-xl p-3 space-y-2.5">
@@ -457,8 +470,8 @@ function LatestFromStaff() {
     items.push({ at: s.receipt.at, icon: bad ? '⚠️' : '✅', text: `${s.receipt.by} counted ${loadName(s.id)} (${route(s)}): ${bad ? (n ? 'does not match. Decide below.' : 'does not match. Decided.') : 'all matched.'}`, tone: bad && n ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50', target: n ? `own-truck-${s.id}` : '' });
   }
   for (const s of state.shipments) {
-    if (s.flow !== 'outbound' || !s.sentAt || s.receipt || s.cancelledAt || s.linkSentAt || s.coSaved) continue;
-    items.push({ at: s.sentAt, icon: '🚚', text: `${loadName(s.id)} left for ${party(s.party).name} (truck ${s.truckNo}). Send them the count link.`, tone: 'border-violet-300 bg-violet-50', target: '', link: s } as any);
+    if (s.flow !== 'outbound' || !s.sentAt || s.receipt || s.cancelledAt || s.linkSentAt) continue;
+    items.push({ at: s.sentAt, icon: '🚚', text: `${loadName(s.id)} left for ${party(s.party).name} (truck ${s.truckNo}). ${s.coSaved ? 'It is in their LoadMatch; tell them on WhatsApp too.' : 'Send them the count link.'}`, tone: 'border-violet-300 bg-violet-50', target: '', link: s } as any);
   }
   for (const r of state.requests || []) {
     if (r.status !== 'pending') continue;
@@ -474,7 +487,7 @@ function LatestFromStaff() {
         <div key={i} role="button" onClick={() => go(x.target)} className={`w-full text-left rounded-lg border px-3 py-2 text-sm flex items-start gap-2 ${x.tone} ${x.target ? 'cursor-pointer' : 'cursor-default'}`}>
           <span className="text-lg leading-none">{x.icon}</span>
           <span className="flex-1">{x.text}<span className="block text-[11px] text-slate-500">{when(x.at, now)}</span>
-            {(x as any).link && <a id={`send-link-${(x as any).link.id}`} href={shareWhatsApp(`${COMPANY.name}: ${loadName((x as any).link.id)} is on the way (truck ${(x as any).link.truckNo}). When it arrives, please count and submit here:\n${appLink(receiverPath((x as any).link, state.settings))}`)} target="_blank" rel="noreferrer" onClick={() => dispatch({ type: 'LINK_SENT', id: (x as any).link.id, actor: 'Owner' })} className="mt-1.5 inline-flex px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">💬 Send count link to customer</a>}
+            {(x as any).link && <a id={`send-link-${(x as any).link.id}`} href={shareWhatsApp(sentMsg((x as any).link, state))} target="_blank" rel="noreferrer" onClick={() => dispatch({ type: 'LINK_SENT', id: (x as any).link.id, actor: 'Owner' })} className="mt-1.5 inline-flex px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">💬 {(x as any).link.coSaved ? 'Tell customer on WhatsApp' : 'Send count link to customer'}</a>}
           </span>
         </div>
       ))}

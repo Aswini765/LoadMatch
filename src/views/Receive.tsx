@@ -566,7 +566,7 @@ function PartnerSend({ partyId }: { partyId: string }) {
   const step = 'text-xs font-bold text-violet-900';
   return (
     <div id="co-send-form" className="rounded-2xl border-2 border-violet-200 bg-violet-50 p-3 space-y-3">
-      {sent && <div id="co-sent-ok" className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-2.5 text-sm font-bold text-emerald-950">✅ {loadName(sent)} left for {COMPANY.name}. Their store counts it; you see the result here.</div>}
+      {sent && <div id="co-sent-ok" className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-2.5 text-sm font-bold text-emerald-950">✅ {loadName(sent)} left for {COMPANY.name}. Their store counts it; you see the result here.<a id="co-sent-wa" href={shareWhatsApp(`${party(partyId)?.name}: ${loadName(sent)} is on the way to ${COMPANY.name}. It is already in your LoadMatch; your store counts it there.`)} target="_blank" rel="noreferrer" className="mt-2 flex min-h-[44px] rounded-xl bg-emerald-600 text-white items-center justify-center">💬 Tell {COMPANY.name} on WhatsApp</a></div>}
       <div className={step}>1 · Where is it going?</div>
       <div className="grid grid-cols-2 gap-2">{units.map((u) => <button key={u} id={`co-to-${u}`} onClick={() => setTo(u)} className={`min-h-[44px] rounded-xl border-2 text-sm font-bold cursor-pointer ${to === u ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-violet-200 text-slate-800'}`}>🏭 {COMPANY.name.split(' ')[0]}, {UNITS[u].name.split(' (')[0].replace(' unit', '')}</button>)}</div>
       <div className={step}>2 · Photo of your challan</div>
