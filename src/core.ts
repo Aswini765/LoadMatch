@@ -122,9 +122,11 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 export const receiptOverdue = (state: any, s: any, now = Date.now()) => Boolean(s.sentAt && !s.receipt && !s.cancelledAt && now - s.sentAt > state.settings.receiptHours * HOUR);
 // A promise date as people say it: tomorrow, today, or late (after the day has passed)
+// a promise "by Tuesday" is late only once Tuesday is over
+export const endOfDay = (t: number) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 export const dueWhen = (dueAt: number | null | undefined, now = clockNow()): '' | 'tomorrow' | 'today' | 'late' => {
   if (!dueAt) return '';
-  if (now > dueAt) return 'late';
+  if (now > endOfDay(dueAt)) return 'late';
   const day = (t: number) => new Date(t).toDateString();
   if (day(dueAt) === day(now)) return 'today';
   if (day(dueAt) === day(now + 86400000)) return 'tomorrow';
@@ -132,7 +134,7 @@ export const dueWhen = (dueAt: number | null | undefined, now = clockNow()): '' 
 };
 // A customer who saved one of our trucks is on LoadMatch: later trucks to them go straight into their app
 export const partnerJoined = (state: any, party: string) => state.shipments.some((s: any) => s.party === party && s.coSaved);
-export const diffOverdue = (d: any, now = clockNow()) => d.status === 'waiting' && d.decision?.dueAt && now > d.decision.dueAt;
+export const diffOverdue = (d: any, now = clockNow()) => d.status === 'waiting' && d.decision?.dueAt && now > endOfDay(d.decision.dueAt);
 export const lossValue = (d: any) => (d.decision && ACTIONS[d.decision.action]?.loss ? d.value : 0);
 
 // What is still with the job worker for one job work load: sent − came back − written off, per item

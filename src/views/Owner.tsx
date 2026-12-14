@@ -109,13 +109,8 @@ const sentMsg = (s: any, state: any) => s.coSaved
   : `${COMPANY.name}: ${loadName(s.id)} is on the way (truck ${s.truckNo}). When it reaches you, open this link, tap Truck arrived and count:\n${appLink(receiverPath(s, state.settings))}`;
 const diffMsg = (s: any, ds: any[]) => `${COMPANY.name}: your count of ${loadName(s.id)} (truck ${s.truckNo}) shows ${qtyText(ds)} against our challan. Please check in your LoadMatch and decide there; ask us if you need our side.`;
 
-function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
-  const { state, dispatch } = useStore();
-  const now = clockNow();
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [showInfo, setShowInfo] = useState(false);
-  const [showAll, setShowAll] = useState(false);
-  const [sheet, setSheet] = useState('');
+// The owner's list: one place decides what needs the owner, so the Owner badge and the list always show the same number
+export function inboxRows(state: any, now: number) {
   const rows: any[] = [];
   const info: any[] = [];
   for (const s of state.shipments) {
@@ -148,6 +143,17 @@ function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
   for (const r of state.requests || []) if (r.status === 'pending') rows.push({ kind: 'req', at: r.at, r });
   rows.sort((a, b) => b.at - a.at);
   info.sort((a, b) => b.at - a.at);
+  return { rows, info };
+}
+
+function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
+  const { state, dispatch } = useStore();
+  const now = clockNow();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [showInfo, setShowInfo] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [sheet, setSheet] = useState('');
+  const { rows, info } = inboxRows(state, now);
   const btn = 'shrink-0 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer';
   const shown = showAll ? rows : rows.slice(0, 3);
   return (

@@ -140,6 +140,10 @@ with sync_playwright() as pw:
     owner(); ok('N6 Our owner: Due today', 'Due today' in txt() or 'Today is the promised date' in txt(), '')
     home(); who('accountant'); ok('N7 Our accountant: waiting for the truck, do not pay this part yet', 'Waiting for the truck' in txt('#acc-grid') or 'do not pay' in txt('#acc-grid') or 'Late' in txt('#acc-grid'), txt('#acc-grid')[:200])
     owner(); c('#btn-open-settings'); c('#btn-clock-reset'); W(1500); ok('N8 Back to today', not has('#clock-chip'))
+    owner(); W(400); bn=re.sub(r'\D','',txt('#role-btn-owner')); ln=re.match(r'(\d+)', txt('#latest-from-staff .text-lg') or '')
+    ok('B1 Owner badge = the number on the owner list', ln is not None and bn==ln.group(1), f"badge {bn} · list {txt('#latest-from-staff .text-lg')}")
+    home(); who('accountant'); W(400); ab=re.sub(r'\D','',txt('#role-btn-accountant')); hd=re.search(r'(\d+) entr', txt())
+    ok('B2 Accountant badge = entries to put in Tally', hd is not None and ab==hd.group(1), f'badge {ab} · heading {hd.group(0) if hd else None}')
     # ---------- "We loaded it all": photo check; transporter claim ----------
     P=send('MYS','BLR'); open_count(P,'BLR'); c('#btn-something-wrong'); c('#r-missing-L1-plus'); c('#r-missing-L1-plus'); c('#btn-submit-count'); W(500)
     owner(); c('#ask-TRK-'+P); home(); who('staff'); unit('MYS'); c(f'#reply-TRK-{P}-sent_full')

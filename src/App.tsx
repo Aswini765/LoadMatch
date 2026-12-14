@@ -11,7 +11,7 @@ import Masters from './views/Masters.tsx';
 import Accountant from './views/Accountant.tsx';
 import Dispatch from './views/Dispatch.tsx';
 import Receive, { ReceiveTab, CountBack, SenderReply, PartnerApp, coCounts } from './views/Receive.tsx';
-import Owner, { EvidenceView } from './views/Owner.tsx';
+import Owner, { EvidenceView, inboxRows } from './views/Owner.tsx';
 import { useStore, receiptOverdue, countedByUs, atGate, shipmentOf, unpackLoad } from './store.tsx';
 import { PARTIES } from './data/seed.ts';
 import Reports from './views/Reports.tsx';
@@ -44,9 +44,9 @@ function SyncChip() {
 function useBadges() {
   const { state } = useStore();
   const now = clockNow();
-  const owner = state.diffs.filter((d: any) => d.status === 'open' || d.status === 'investigating').length + (state.requests || []).filter((r: any) => r.status === 'pending').length
-    + state.diffs.filter((d: any) => d.status === 'waiting' && !d.came && dueWhen(d.decision?.dueAt, now)).length;
-  const todo = state.drafts.filter((d: any) => d.status === 'pending' && d.diffId).length;
+  const owner = inboxRows(state, now).rows.length;
+  // same number the accountant sees: every entry still to put in Tally
+  const todo = state.drafts.filter((d: any) => d.status === 'pending').length;
   const late = state.shipments.filter((s: any) => receiptOverdue(state, s, now)).length;
   const loading = state.shipments.filter((s: any) => !s.sentAt && !s.cancelledAt && !atGate(s.flow)).length;
   const toCount = state.shipments.filter((s: any) => !s.receipt && !s.cancelledAt && countedByUs(s) && (s.flow !== 'transfer' || s.sentAt)).length;

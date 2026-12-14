@@ -4,7 +4,7 @@ import { Mic, MicOff, Camera, Lock, CheckCircle2, AlertTriangle, Minus, Plus, Ch
 import { useStore, item, party, route, shipmentOf, diffsOf, shipmentStatus, receiverPath, countBackPath, unpackLoad, unpackCount, reducer, countedByUs, atGate, jobworkOpen, loadName, FLOW_LABEL, REPLIES, ACTIONS, CO_ACTIONS, coSuggest } from '../store.tsx';
 import Home from './Home.tsx';
 import { Stepper, Plate } from './Staff.tsx';
-import { dueWhen, KIND_LABEL } from '../core.ts';
+import { dueWhen, endOfDay, KIND_LABEL } from '../core.ts';
 import { UNITS } from '../data/seed.ts';
 import { LedgerGrid, type LedgerRow } from './Ledger.tsx';
 import { TruckSheet } from './Owner.tsx';
@@ -503,7 +503,7 @@ function PartnerAccountant({ partyId }: { partyId: string }) {
         const line = s.lines.find((l: any) => l.id === d.lineId); const rc = s.receipt?.lines?.[d.lineId];
         let status = ''; let tone: LedgerRow['tone'] = 'wait';
         if (c.action === 'next_truck') {
-          const late = d.status === 'waiting' && c.dueAt && now > c.dueAt;
+          const late = d.status === 'waiting' && c.dueAt && now > endOfDay(c.dueAt);
           if (d.status === 'settled') { tone = 'done'; status = `✓ Came${d.came ? ` on ${loadName(d.came.load)}` : ''}: nothing to enter`; }
           else if (d.came) status = `📦 Came on ${loadName(d.came.load)}: owner to accept`;
           else { tone = late ? 'late' : 'wait'; status = late ? `⏰ Late: nothing came. Do not pay this part of ${COMPANY.name}'s bill` : `⏳ Waiting for the truck. Do not pay this part of ${COMPANY.name}'s bill yet`; }
@@ -519,7 +519,7 @@ function PartnerAccountant({ partyId }: { partyId: string }) {
       // a truck we sent Kaveri: their owner decided
       bad.filter((d: any) => d.decision).forEach((d: any, i: number) => {
         const line = s.lines.find((l: any) => l.id === d.lineId); const rc = s.receipt?.lines?.[d.lineId];
-        const a = d.decision.action; const due = d.decision.dueAt; const late = d.status === 'waiting' && due && now > due;
+        const a = d.decision.action; const due = d.decision.dueAt; const late = d.status === 'waiting' && due && now > endOfDay(due);
         const decision = a === 'replace' ? 'We send it in the next truck' : a === 'debit_note' ? `${COMPANY.name} makes a debit note to us` : (ACTIONS[a]?.label || a);
         let status = ''; let tone: LedgerRow['tone'] = 'wait';
         if (d.status === 'settled') { tone = a === 'debit_note' ? 'todo' : 'done'; status = a === 'debit_note' ? `🧾 Expect a debit note from ${COMPANY.name}: enter it when it comes` : '✓ Closed'; }

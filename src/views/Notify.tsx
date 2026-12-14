@@ -4,6 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useStore, party, route, loadName, REPLIES, senderName, senderIsUs, diffsOf, KIND_LABEL, CO_ACTIONS, DRAFT_LABEL, dueWhen } from '../store.tsx';
+import { endOfDay } from '../core.ts';
 import { coTrucks } from './Receive.tsx';
 import { COMPANY, ITEMS } from '../data/seed.ts';
 import { clockNow } from '../lib/clock.ts';
@@ -21,7 +22,7 @@ function reminders(key: string, dueAt: number, who: string, what: string, now: n
   const out: Note[] = [];
   if (now >= morning(dueAt - DAY)) out.push({ key: `${key}-tom`, at: morning(dueAt - DAY), icon: '📅', text: `Tomorrow: ${who} promised ${what}.`, via: 'WhatsApp' });
   if (now >= morning(dueAt)) out.push({ key: `${key}-today`, at: morning(dueAt), icon: '📅', text: `Today is the promised date: ${who} promised ${what}.`, via: 'WhatsApp' });
-  if (now > dueAt) out.push({ key: `${key}-late`, at: dueAt, icon: '⏰', text: `Late: ${who} promised ${what} by yesterday. Nothing has come.`, via: 'WhatsApp' });
+  if (now > endOfDay(dueAt)) out.push({ key: `${key}-late`, at: endOfDay(dueAt), icon: '⏰', text: `Late: ${who} promised ${what} by yesterday. Nothing has come.`, via: 'WhatsApp' });
   return out;
 }
 

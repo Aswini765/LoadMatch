@@ -111,11 +111,11 @@ export function makeSeed(anchor: number) {
     lines: { L1: { counted: 119, damaged: 0 }, L2: { counted: 248, damaged: 0 }, L3: { counted: 198, damaged: 0 }, L4: { counted: 208, damaged: 0 } },
     photos: ['unloading-bay.jpg'], note: 'Barpas 1148 count is short.' });
 
-  // TRK-1014: supplier delivery yesterday: 100 billed, 90 arrived; owner asked for replacement in the next batch
-  ev.push({ type: 'CREATE_SHIPMENT', id: 'TRK-1014', flow: 'inbound', toUnit: 'MYS', party: 'lakshmi', truckNo: 'KA 45 C 7720', ref: 'SB-0951', at: at(-26), actor: 'Gate (Mysuru)', lines: [{ item: 'LOG-RW', qty: 100 }] });
-  ev.push({ type: 'SEND_TO_RECEIVER', id: 'TRK-1014', token: 'demo14k', at: at(-26), actor: 'Gate (Mysuru)' });
-  ev.push({ type: 'SUBMIT_RECEIPT', id: 'TRK-1014', token: 'demo14k', by: 'Gate (Mysuru)', at: at(-25, -30), actor: 'Receiver', lines: { L1: { counted: 90, damaged: 0 } } });
-  ev.push({ type: 'DECIDE', diffId: 'DIF-0003', action: 'replace', dueAt: at(-3), note: 'Supplier will send 10 bundles with the next load.', at: at(-24), actor: 'Owner' });
+  // TRK-1014: supplier delivery two days ago: 100 billed, 90 arrived; owner asked for replacement in the next batch
+  ev.push({ type: 'CREATE_SHIPMENT', id: 'TRK-1014', flow: 'inbound', toUnit: 'MYS', party: 'lakshmi', truckNo: 'KA 45 C 7720', ref: 'SB-0951', at: at(-50), actor: 'Gate (Mysuru)', lines: [{ item: 'LOG-RW', qty: 100 }] });
+  ev.push({ type: 'SEND_TO_RECEIVER', id: 'TRK-1014', token: 'demo14k', at: at(-50), actor: 'Gate (Mysuru)' });
+  ev.push({ type: 'SUBMIT_RECEIPT', id: 'TRK-1014', token: 'demo14k', by: 'Gate (Mysuru)', at: at(-49, -30), actor: 'Receiver', lines: { L1: { counted: 90, damaged: 0 } } });
+  ev.push({ type: 'DECIDE', diffId: 'DIF-0003', action: 'replace', dueAt: at(-26), note: 'Supplier will send 10 bundles with the next load.', at: at(-48), actor: 'Owner' });
 
   // TRK-1015: customer dispatch this morning, customer reports 3 extra boxes
   ev.push({ type: 'CREATE_SHIPMENT', id: 'TRK-1015', flow: 'outbound', fromUnit: 'BLR', party: 'sunrise', truckNo: 'KA 05 M 8812', ref: 'INV-2519', at: at(-6), actor: 'Dispatch staff', lines: [{ item: 'BOX-RB', qty: 300 }] });

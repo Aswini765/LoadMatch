@@ -620,6 +620,8 @@ test('promise dates: tomorrow, today, late', () => {
   assert.equal(dueWhen(new Date(2026, 11, 14, 18).getTime(), now), 'today');
   assert.equal(dueWhen(new Date(2026, 11, 13, 18).getTime(), now), 'late');
   assert.equal(dueWhen(new Date(2026, 11, 20, 18).getTime(), now), '');
+  assert.equal(dueWhen(new Date(2026, 11, 14, 18).getTime(), new Date(2026, 11, 14, 20).getTime()), 'today', 'evening of the promised day is not late yet');
+  assert.equal(dueWhen(new Date(2026, 11, 14, 18).getTime(), new Date(2026, 11, 15, 0, 5).getTime()), 'late');
 });
 
 
