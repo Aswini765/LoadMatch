@@ -1,3 +1,4 @@
+import { clockNow } from './lib/clock.ts';
 // LoadMatch core: state, reducer and selectors. No React here, so the same code runs in the
 // browser, in the shared-data replay (sync.ts) and in tests.
 //
@@ -71,6 +72,7 @@ export const DRAFT_LABEL: Record<string, string> = {
   credit_note: 'Credit Note',
   sales_invoice: 'Sales Invoice',
   match_note: 'Note on the first bill',
+  claim_note: 'Claim received from the transporter',
 };
 
 export const DRAFT_PLAIN: Record<string, string> = {
@@ -81,6 +83,7 @@ export const DRAFT_PLAIN: Record<string, string> = {
   credit_note: 'Customer to be charged less',
   sales_invoice: 'Extra charged to the customer',
   match_note: 'Late goods came: note it on the first bill',
+  claim_note: 'Transporter paid the claim: enter the money received',
 };
 
 export const item = (code: string) => ITEMS[code];
@@ -119,7 +122,7 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 export const receiptOverdue = (state: any, s: any, now = Date.now()) => Boolean(s.sentAt && !s.receipt && !s.cancelledAt && now - s.sentAt > state.settings.receiptHours * HOUR);
 // A promise date as people say it: tomorrow, today, or late (after the day has passed)
-export const dueWhen = (dueAt: number | null | undefined, now = Date.now()): '' | 'tomorrow' | 'today' | 'late' => {
+export const dueWhen = (dueAt: number | null | undefined, now = clockNow()): '' | 'tomorrow' | 'today' | 'late' => {
   if (!dueAt) return '';
   if (now > dueAt) return 'late';
   const day = (t: number) => new Date(t).toDateString();
@@ -129,7 +132,7 @@ export const dueWhen = (dueAt: number | null | undefined, now = Date.now()): '' 
 };
 // A customer who saved one of our trucks is on LoadMatch: later trucks to them go straight into their app
 export const partnerJoined = (state: any, party: string) => state.shipments.some((s: any) => s.party === party && s.coSaved);
-export const diffOverdue = (d: any, now = Date.now()) => d.status === 'waiting' && d.decision?.dueAt && now > d.decision.dueAt;
+export const diffOverdue = (d: any, now = clockNow()) => d.status === 'waiting' && d.decision?.dueAt && now > d.decision.dueAt;
 export const lossValue = (d: any) => (d.decision && ACTIONS[d.decision.action]?.loss ? d.value : 0);
 
 // What is still with the job worker for one job work load: sent − came back − written off, per item
@@ -322,7 +325,7 @@ export const senderName = (s: any) => (s.flow === 'inbound' || s.flow === 'jobwo
 // our own unit loaded it (it answers in the app); a supplier answers from a WhatsApp link
 export const senderIsUs = (s: any) => !atGate(s.flow);
 const SUGGEST: Record<string, Record<string, Record<string, string>>> = {
-  transfer: { short: { send_next: 'unit_sends_rest', sent_full: 'claim', transporter: 'claim' }, damaged: { send_next: 'claim', sent_full: 'claim', transporter: 'claim' }, excess: { _: 'correct_list' } },
+  transfer: { short: { send_next: 'unit_sends_rest', sent_full: 'investigate', transporter: 'claim' }, damaged: { send_next: 'claim', sent_full: 'claim', transporter: 'claim' }, excess: { _: 'correct_list' } },
   inbound: { short: { send_next: 'replace', sent_full: 'investigate', transporter: 'debit_note' }, damaged: { send_next: 'replace', sent_full: 'investigate', transporter: 'debit_note' }, excess: { _: 'keep_extra' } },
   outbound: { short: { send_next: 'send_rest', sent_full: 'investigate', transporter: 'credit_note' }, damaged: { send_next: 'send_replacement', sent_full: 'investigate', transporter: 'credit_note' }, excess: { _: 'bill_extra' } },
 };
@@ -450,7 +453,7 @@ export function reducer(state: any, action: any): any {
     case 'REOPEN_COUNT': {
       const s = shipmentOf(state, action.id);
       const reason = String(action.note || '').trim();
-      if (!s || !s.receipt || s.cancelledAt || actor !== 'Owner' || !reason) return state;
+      if (!s || !s.receipt || s.cancelledAt || !(actor === 'Owner' || (s.coSaved && actor === `Owner, ${PARTIES[s.party]?.name}`)) || !reason) return state;
       const ds = state.diffs.filter((d: any) => d.shipmentId === s.id);
       if (ds.some((d: any) => d.status !== 'open')) return state;
       const rec = state.drafts.filter((x: any) => x.shipmentId === s.id && x.purpose === 'receipt');
@@ -676,6 +679,9 @@ export function reducer(state: any, action: any): any {
       // the owed goods came on a later load: the accountant ties that load to the first bill (no new stock entry)
       const s = shipmentOf(state, d.shipmentId);
       const via = d.came && shipmentOf(state, d.came.load);
+      // a transporter claim is closed when the transporter pays: the accountant enters the money received
+      if (d.decision?.action === 'claim') next = addDraft(next, { type: 'claim_note', purpose: 'decision', createdAt: at, shipmentId: s.id, diffId: d.id, party: null, amount: Number(action.amount) || d.value,
+        narration: `Transporter paid the claim for ${d.qty} ${ITEMS[d.item].unit} ${ITEMS[d.item].name} ${KIND_LABEL[d.kind].toLowerCase()} on ${loadName(s.id)} (${s.ref}, truck ${s.truckNo}): ₹${(Number(action.amount) || d.value).toLocaleString('en-IN')}.` });
       if (via) next = addDraft(next, { type: 'match_note', purpose: 'decision', createdAt: at, shipmentId: s.id, diffId: d.id, party: s.party || null,
         narration: `${d.qty} ${ITEMS[d.item].unit} ${ITEMS[d.item].name} missing from ${loadName(s.id)} (${s.ref}) came on ${loadName(via.id)} (${via.ref}). Note it against the first bill; no new bill or payment.` });
       return next;
@@ -797,7 +803,7 @@ export function reducer(state: any, action: any): any {
 }
 
 // Tally import order: stock journals first, then receipt notes, then party vouchers
-const TYPE_ORDER: Record<string, number> = { stock_journal: 0, branch_invoice: 1, receipt_note: 1, debit_note: 2, credit_note: 2, sales_invoice: 2, match_note: 3 };
+const TYPE_ORDER: Record<string, number> = { stock_journal: 0, branch_invoice: 1, receipt_note: 1, debit_note: 2, credit_note: 2, sales_invoice: 2, match_note: 3, claim_note: 3 };
 export const importOrder = (a: any, b: any) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.createdAt - b.createdAt;
 
 export function buildInitialState(anchor = Date.now()): any {

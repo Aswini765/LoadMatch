@@ -1,3 +1,4 @@
+import { jumpDays, clockReset, clockOffset, clockNow } from '../lib/clock.ts';
 import React, { useState } from 'react';
 import { X, Settings2, RotateCcw, Check } from 'lucide-react';
 import { inr0, dateTime } from '../lib/format.ts';
@@ -98,12 +99,21 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           </div>
 
           {log.length > 0 && <div className="text-[10px] text-slate-500 space-y-0.5">{log.map((x: any, i: number) => <div key={i}>{dateTime(x.at)} · {x.actor}: {Object.entries(x.changes).map(([k, v]) => fmt(k, v)).join(', ')}</div>)}</div>}
+          <div id="demo-clock" className="border-t border-slate-200 pt-3 space-y-2">
+            <div className="font-bold text-slate-900">Demo clock</div>
+            <div className="text-slate-500">Promise reminders come the day before, on the day, and after it. Jump ahead to show them arriving (only on this device).</div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button id="btn-jump-day" onClick={() => { jumpDays(1); window.location.reload(); }} className="px-3 py-1.5 rounded-md bg-violet-700 text-white font-bold cursor-pointer">⏩ Jump one day ahead</button>
+              {clockOffset() > 0 && <button id="btn-clock-reset" onClick={() => { clockReset(); window.location.reload(); }} className="px-3 py-1.5 rounded-md border border-slate-300 font-bold cursor-pointer">Back to today</button>}
+              <span className="text-slate-600">Now: {new Date(clockNow()).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            </div>
+          </div>
           <div className="border-t border-slate-200 pt-3">
             {!resetting ? <button onClick={() => setResetting(true)} className="text-rose-700 font-bold flex items-center cursor-pointer"><RotateCcw className="w-3.5 h-3.5 mr-1" />Reset demo data</button> : (
               <div className="space-y-2 p-3 rounded-lg bg-rose-50 border border-rose-200">
                 <div className="font-semibold text-rose-900">This clears every truck, decision and entry {sync.shared ? 'for everyone using this shared workspace' : 'on this device'} and loads the demo again.</div>
                 <div className="flex gap-2">
-                  <button id="btn-reset-confirm" onClick={() => { dispatch({ type: 'RESET', actor: 'Owner' }); setResetting(false); onClose(); }} className="px-3 py-1.5 rounded-md bg-rose-600 text-white font-bold cursor-pointer">Reset</button>
+                  <button id="btn-reset-confirm" onClick={() => { clockReset(); dispatch({ type: 'RESET', actor: 'Owner' }); setResetting(false); onClose(); }} className="px-3 py-1.5 rounded-md bg-rose-600 text-white font-bold cursor-pointer">Reset</button>
                   <button onClick={() => setResetting(false)} className="px-3 py-1.5 rounded-md border border-slate-300 cursor-pointer">Keep</button>
                 </div>
               </div>)}

@@ -8,6 +8,7 @@ const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&l
 const partyOf = (d: any) => d.partyInfo || (d.party ? PARTIES[d.party] : null);
 
 export function entryAmount(d: any) {
+  if (d.type === 'claim_note') return d.amount ?? null;
   const p = partyOf(d);
   if (!d.lines || !p) return null;
   if (d.type === 'receipt_note') return d.lines.reduce((a: number, l: any) => a + l.qty * l.rate, 0);

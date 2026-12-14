@@ -1,3 +1,4 @@
+import { clockNow } from '../lib/clock.ts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Camera, Lock, CheckCircle2, AlertTriangle, Minus, Plus, ChevronLeft, ChevronRight, MessageCircle, PackageCheck, Warehouse, ArrowRight, Wrench } from 'lucide-react';
 import { useStore, item, party, route, shipmentOf, diffsOf, shipmentStatus, receiverPath, countBackPath, unpackLoad, unpackCount, reducer, countedByUs, atGate, jobworkOpen, loadName, FLOW_LABEL, REPLIES, ACTIONS, CO_ACTIONS, coSuggest } from '../store.tsx';
@@ -5,9 +6,9 @@ import Home from './Home.tsx';
 import { Stepper, Plate } from './Staff.tsx';
 import { dueWhen, KIND_LABEL } from '../core.ts';
 import { UNITS } from '../data/seed.ts';
-import { LedgerGrid } from './Ledger.tsx';
+import { LedgerGrid, type LedgerRow } from './Ledger.tsx';
 import { TruckSheet } from './Owner.tsx';
-import { CameraButton, DateChips, dayLabel } from './sim.tsx';
+import { CameraButton, DateChips, dayLabel, Sample } from './sim.tsx';
 import { LOADING_POINTS, COMPANY } from '../data/seed.ts';
 import { t, fill, unitWord } from '../i18n.ts';
 import { useVoice, parseCount } from '../lib/voice.ts';
@@ -331,7 +332,7 @@ function saveToCompany(s: any, hash: string, dispatch: (a: any) => void) {
 }
 // the trucks this customer saved, newest first, with what the customer sees about each
 export function coTrucks(state: any, partyId: string) {
-  const now = Date.now();
+  const now = clockNow();
   return state.shipments.filter((s: any) => (s.flow === 'outbound' || s.byPartner) && s.party === partyId && s.coSaved && !s.cancelledAt)
     .map((s: any) => {
       const ds = diffsOf(state, s.id);
@@ -370,7 +371,7 @@ function PartnerOwner({ partyId }: { partyId: string }) {
   const [due, setDue] = useState<number | null>(null);
   const [pick, setPick] = useState('');
   const [keep, setKeep] = useState('');
-  const now = Date.now();
+  const now = clockNow();
   const rows = coTrucks(state, partyId);
   const need = rows.filter((r: any) => r.needsOwner || (!r.s.byPartner && r.s.receipt && r.open.length && !r.s.coDecision));
   const info = rows.filter((r: any) => !need.includes(r));
@@ -414,7 +415,15 @@ function PartnerOwner({ partyId }: { partyId: string }) {
               </div>}
               {!s.coAsk && keep === s.id && <div className="rounded-lg border-2 border-rose-200 bg-rose-50 p-2 space-y-2 text-xs text-rose-950"><div>You take the {coWhat(open)} ({lakh(value)}) yourselves. {COMPANY.name} is not told.</div><button id={`co-keep-ok-${s.id}`} onClick={() => decide(s.id, 'accept')} className={`${b} bg-rose-600 text-white`}>Yes, don't send</button></div>}
               {reply && sug && <button id={`co-apply-${s.id}`} onClick={() => decide(s.id, sug, reply.dueAt || undefined)} className={`${b} bg-emerald-600 text-white`}>✓ {CO_ACTIONS[sug]}{sug === 'next_truck' && reply.dueAt ? ` · by ${dayLabel(reply.dueAt)}` : ''}</button>}
-              {reply && !sug && <div className="text-xs text-slate-600">💡 They say they loaded it all. Compare their loading photo with your stack photo, then choose below.</div>}
+              {reply && !sug && reply.kind === 'sent_full' && <div id={`co-photo-check-${s.id}`} className="rounded-lg border-2 border-violet-200 bg-violet-50 p-2.5 space-y-2">
+                <div className="text-xs font-bold text-violet-950">🔍 {COMPANY.name} says they loaded it all. Check the two photos:</div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700">
+                  <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="loading" /><div className="font-bold">Their loading photo</div><div>Sent: {open.map((d: any) => `${s.lines.find((l: any) => l.id === d.lineId)?.qty} ${item(d.item)?.name.split(',')[0]}`).join(', ')}</div></div>
+                  <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="stack" /><div className="font-bold">Your stack photo</div><div>Counted: {open.map((d: any) => `${s.receipt.lines?.[d.lineId]?.counted} ${item(d.item)?.name.split(',')[0]}`).join(', ')}</div></div>
+                </div>
+                <button id={`co-count-right-${s.id}`} onClick={() => decide(s.id, 'pay_less')} className={`${b} bg-emerald-600 text-white`}>✓ Our count is right: {CO_ACTIONS.pay_less}</button>
+                <button id={`co-recount-${s.id}`} onClick={() => dispatch({ type: 'REOPEN_COUNT', id: s.id, note: `${COMPANY.name} says they loaded it all: count again`, actor: me })} className={`${b} border-2 border-slate-300 bg-white text-slate-800`}>🔁 We may have miscounted: count again</button>
+              </div>}
               {reply && <button id={`co-more-${s.id}`} onClick={() => { setMore(more === s.id ? '' : s.id); setPick(''); setDue(null); }} className="text-xs font-bold text-slate-500 underline cursor-pointer">{more === s.id ? '▲ Close' : '▼ Other options'}</button>}
               {more === s.id && <div id={`co-opts-${s.id}`} className="space-y-1.5 border-t border-slate-100 pt-2">
                 {Object.keys(CO_ACTIONS).map((a) => <button key={a} id={`co-opt-${s.id}-${a}`} onClick={() => (a === 'next_truck' ? (setPick(a), setDue(null)) : decide(s.id, a))} className={`w-full text-left rounded-lg border-2 px-3 py-2 text-xs font-bold cursor-pointer ${pick === a ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white'}`}>{a === 'next_truck' ? '📦 ' : a === 'pay_less' ? '🧾 ' : '❌ '}{CO_ACTIONS[a]}{a !== 'next_truck' ? ` · ${lakh(value)}` : ''}</button>)}
@@ -445,7 +454,7 @@ function CoPromiseCard({ s, remind, asked, partyId, onOpen }: { s: any; remind: 
   const [due, setDue] = useState<number | null>(null);
   const name = party(partyId)?.name;
   const ds = diffsOf(state, s.id).filter((d: any) => d.status === 'open' || d.status === 'investigating');
-  const now = Date.now();
+  const now = clockNow();
   const b = 'w-full min-h-[44px] rounded-xl text-sm font-bold cursor-pointer flex items-center gap-2 px-3';
   const answer = (k: string, dueAt?: number) => dispatch({ type: 'SENDER_REPLY', id: s.id, token: s.ask.token, kind: k, dueAt, by: `Owner, ${name}`, actor: name });
   const d0 = remind[0];
@@ -481,27 +490,54 @@ function CoPromiseCard({ s, remind, asked, partyId, onOpen }: { s: any; remind: 
 // Their Accountant: the same to-do list as ours, from their owner's decisions
 function PartnerAccountant({ partyId }: { partyId: string }) {
   const { state, dispatch } = useStore();
-  const rows = coTrucks(state, partyId).filter((r: any) => r.s.coDecision && ['pay_less', 'accept'].includes(r.s.coDecision.action));
+  const now = clockNow();
+  const me = party(partyId)?.name;
+  const sh = (t: number) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const rows: LedgerRow[] = [];
+  for (const { s, ds } of coTrucks(state, partyId)) {
+    const bad = ds.filter((d: any) => d.kind !== 'excess');
+    if (!s.byPartner && s.coDecision) {
+      // a truck Kaveri sent us: our owner decided
+      const c = s.coDecision; const reply = s.coAsk?.reply;
+      bad.forEach((d: any, i: number) => {
+        const line = s.lines.find((l: any) => l.id === d.lineId); const rc = s.receipt?.lines?.[d.lineId];
+        let status = ''; let tone: LedgerRow['tone'] = 'wait';
+        if (c.action === 'next_truck') {
+          const late = d.status === 'waiting' && c.dueAt && now > c.dueAt;
+          if (d.status === 'settled') { tone = 'done'; status = `✓ Came${d.came ? ` on ${loadName(d.came.load)}` : ''}: nothing to enter`; }
+          else if (d.came) status = `📦 Came on ${loadName(d.came.load)}: owner to accept`;
+          else { tone = late ? 'late' : 'wait'; status = late ? `⏰ Late: nothing came. Do not pay this part of ${COMPANY.name}'s bill` : `⏳ Waiting for the truck. Do not pay this part of ${COMPANY.name}'s bill yet`; }
+        } else if (c.doneAt) { tone = 'done'; status = '✓ Done'; }
+        else { tone = 'todo'; status = c.action === 'pay_less' ? `🧾 Enter now: Debit note to ${COMPANY.name}` : '🧾 Enter now: write off (we take the loss)'; }
+        rows.push({ id: d.id, rowId: i === 0 ? `co-acc-${s.id}` : undefined, date: sh(c.at), load: loadName(s.id), route: `${coFrom(s)} → ${me}`, item: item(d.item)?.name.split(',')[0] || d.item,
+          sent: line?.qty ?? '', counted: rc ? rc.counted : '', happened: `${d.qty} ${KIND_LABEL[d.kind].toLowerCase()}${reply ? ` · ${COMPANY.name}: “${REPLIES[reply.kind].label}”` : ''}`,
+          decision: CO_ACTIONS[c.action], by: c.dueAt ? dayLabel(c.dueAt) : '—', status, tone, amount: lakh(d.value),
+          onDone: i === 0 && c.action !== 'next_truck' && !c.doneAt ? () => dispatch({ type: 'CO_DONE', id: s.id, actor: 'Accountant' }) : undefined, doneId: `co-acc-done-${s.id}` });
+      });
+    }
+    if (s.byPartner) {
+      // a truck we sent Kaveri: their owner decided
+      bad.filter((d: any) => d.decision).forEach((d: any, i: number) => {
+        const line = s.lines.find((l: any) => l.id === d.lineId); const rc = s.receipt?.lines?.[d.lineId];
+        const a = d.decision.action; const due = d.decision.dueAt; const late = d.status === 'waiting' && due && now > due;
+        const decision = a === 'replace' ? 'We send it in the next truck' : a === 'debit_note' ? `${COMPANY.name} makes a debit note to us` : (ACTIONS[a]?.label || a);
+        let status = ''; let tone: LedgerRow['tone'] = 'wait';
+        if (d.status === 'settled') { tone = a === 'debit_note' ? 'todo' : 'done'; status = a === 'debit_note' ? `🧾 Expect a debit note from ${COMPANY.name}: enter it when it comes` : '✓ Closed'; }
+        else if (d.status === 'waiting') { tone = late ? 'late' : 'wait'; status = late ? '⏰ Late: our truck has not gone yet' : '⏳ Our next truck carries it'; }
+        else status = `🔍 ${COMPANY.name}'s owner is checking`;
+        rows.push({ id: d.id, rowId: i === 0 ? `co-acc-${s.id}` : undefined, date: sh(d.decision.at), load: loadName(s.id), route: `${me} → ${COMPANY.name}`, item: item(d.item)?.name.split(',')[0] || d.item,
+          sent: line?.qty ?? '', counted: rc ? rc.counted : '', happened: `${d.qty} ${KIND_LABEL[d.kind].toLowerCase()}${s.ask?.reply ? ` · you said: “${REPLIES[s.ask.reply.kind].label}”` : ''}`,
+          decision, by: due ? dayLabel(due) : '—', status, tone, amount: lakh(d.value) });
+      });
+    }
+  }
+  const todo = rows.filter((r) => r.tone === 'todo').length;
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
-      <div><h1 className="text-2xl font-bold text-slate-950">Accountant</h1><p className="text-sm text-slate-600">What the owner decided, to enter in Tally. Tick each one when it is done.</p></div>
-      <div className="text-lg font-bold text-slate-950">To do · {rows.filter((r: any) => !r.s.coDecision.doneAt).length}</div>
-      {!rows.length && <Note tone="go">Nothing to enter. When your owner decides to pay less or take a loss on a truck, it shows here.</Note>}
-      <LedgerGrid id="co-acc-grid" rows={rows.map(({ s, ds }: any) => {
-        const bad = ds.filter((d: any) => d.kind !== 'excess');
-        const v = bad.reduce((a: number, d: any) => a + d.value, 0);
-        const reply = s.coAsk?.reply;
-        const items = [...new Set(bad.map((d: any) => d.item))];
-        const sent = s.lines.filter((l: any) => items.includes(l.item)).reduce((a: number, l: any) => a + l.qty, 0);
-        const counted = s.lines.filter((l: any) => items.includes(l.item)).reduce((a: number, l: any) => a + (s.receipt?.lines?.[l.id]?.counted || 0), 0);
-        return {
-          id: s.id, rowId: `co-acc-${s.id}`, date: new Date(s.coDecision.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-          load: loadName(s.id), route: `${coFrom(s)} → ${party(partyId)?.name}`, item: items.map((it: any) => item(it)?.name.split(',')[0]).join(', '),
-          sent, counted, happened: `${coWhat(bad)}${reply ? ` · ${COMPANY.name}: “${REPLIES[reply.kind].label}”` : ''}`,
-          agreed: CO_ACTIONS[s.coDecision.action], entry: s.coDecision.action === 'pay_less' ? `Debit note to ${COMPANY.name}` : 'Write off (we take the loss)',
-          amount: lakh(v), done: Boolean(s.coDecision.doneAt), onDone: () => dispatch({ type: 'CO_DONE', id: s.id, actor: 'Accountant' }), doneId: `co-acc-done-${s.id}`,
-        };
-      })} />
+      <div><h1 className="text-2xl font-bold text-slate-950">Accountant</h1><p className="text-sm text-slate-600">Every decision between the two companies, and what to do now. Mark each one done when it is in Tally.</p></div>
+      <div className="text-lg font-bold text-slate-950">To do · {todo}</div>
+      {!rows.length && <Note tone="go">Nothing yet. When your owner and {COMPANY.name} decide about a truck, it shows here.</Note>}
+      <LedgerGrid id="co-acc-grid" rows={rows} />
     </div>
   );
 }

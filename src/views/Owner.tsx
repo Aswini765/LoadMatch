@@ -1,3 +1,4 @@
+import { clockNow } from '../lib/clock.ts';
 import React, { useState } from 'react';
 import { MessageCircle, Film, Share2, CheckCircle2, Clock, AlertTriangle, Truck, ChevronDown, ChevronRight, ShieldCheck, Link2, HelpCircle, Printer, FileCode, Send, Undo2 } from 'lucide-react';
 import { OwnerAnswered, KIND_TEXT, FIELD } from './Requests.tsx';
@@ -25,7 +26,7 @@ const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6000
 
 export default function Owner({ go, initialId }: { go: Go; initialId?: string | null }) {
   const { state } = useStore();
-  const now = Date.now();
+  const now = clockNow();
   const open = state.diffs.filter((d: any) => d.status === 'open' || d.status === 'investigating');
   const waiting = state.diffs.filter((d: any) => d.status === 'waiting').sort((a: any, b: any) => a.decision.dueAt - b.decision.dueAt);
   const unread = state.shipments.filter((s: any) => s.sentAt && !s.receipt && !s.cancelledAt).sort((a: any, b: any) => a.sentAt - b.sentAt);
@@ -105,7 +106,7 @@ const REMIND_H = 2;
 
 function Inbox({ go, initialId }: { go: Go; initialId?: string | null }) {
   const { state, dispatch } = useStore();
-  const now = Date.now();
+  const now = clockNow();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [showInfo, setShowInfo] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -262,6 +263,37 @@ function CoAskCard({ s, ds }: { s: any; ds: any[] }) {
   );
 }
 
+// Everything the transporter needs to accept a claim, as one WhatsApp message
+function claimPack(s: any, d: any) {
+  const l = s.lines.find((x: any) => x.id === d.lineId);
+  const c = s.receipt?.lines?.[d.lineId];
+  return [`${COMPANY.name}: claim for ${loadName(s.id)}`, `Truck ${s.truckNo}${s.driver ? ` · driver ${s.driver}${s.driverPhone ? ` (${s.driverPhone})` : ''}` : ''}`, `Challan ${s.ref} · ${route(s)}`,
+    `Sent ${l?.qty} ${shortItem(d.item)} · counted ${c?.counted ?? ''}${c?.damaged ? ` (${c.damaged} damaged)` : ''} by ${s.receipt?.by}`, `${d.qty} ${KIND_LABEL[d.kind].toLowerCase()} · value ${inr0(d.value)}`,
+    'Loading and unloading photos are with us; we will share them on request. Please confirm when you will pay.'].join('\n');
+}
+
+// "We loaded it all": put both photos side by side and end with a clear outcome
+function PhotoCheck({ s, ds, sender }: { s: any; ds: any[]; sender: string }) {
+  const { dispatch } = useStore();
+  const bad = ds.filter((d: any) => d.kind !== 'excess');
+  const pay = (d: any) => ['debit_note', 'claim', 'credit_note', 'write_off'].find((a) => optionsFor(s, d).includes(a))!;
+  const a0 = bad.length ? pay(bad[0]) : '';
+  const right = () => bad.forEach((d: any) => dispatch({ type: 'DECIDE', diffId: d.id, action: pay(d), dueAt: ACTIONS[pay(d)].due ? dayFrom(7) : undefined, confirm: true, note: `${sender} said they loaded it all; photos checked, our count is right`, actor: 'Owner' }));
+  const recount = () => dispatch({ type: 'REOPEN_COUNT', id: s.id, note: `${sender} says they loaded it all: count again`, actor: 'Owner' });
+  const b = 'w-full min-h-[44px] rounded-xl text-sm font-bold cursor-pointer flex items-center justify-center px-3';
+  return (
+    <div id={`photo-check-${s.id}`} className="rounded-lg border-2 border-violet-200 bg-violet-50 p-2.5 space-y-2">
+      <div className="text-xs font-bold text-violet-950">🔍 {sender} says they loaded it all. Check the two photos:</div>
+      <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700">
+        <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="loading" /><div className="font-bold">Their loading photo</div><div>Sent: {s.lines.filter((l: any) => bad.some((d: any) => d.lineId === l.id)).map((l: any) => `${l.qty} ${shortItem(l.item)}`).join(', ')}</div></div>
+        <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="stack" /><div className="font-bold">Your stack photo</div><div>Counted: {s.lines.filter((l: any) => bad.some((d: any) => d.lineId === l.id)).map((l: any) => `${s.receipt.lines?.[l.id]?.counted} ${shortItem(l.item)}`).join(', ')}</div></div>
+      </div>
+      {a0 && <button id={`count-right-${s.id}`} onClick={right} className={`${b} bg-emerald-600 text-white`}>✓ Our count is right: {plain(a0)}</button>}
+      <button id={`recount-${s.id}`} onClick={recount} className={`${b} border-2 border-slate-300 bg-white text-slate-800`}>🔁 We may have miscounted: count again</button>
+    </div>
+  );
+}
+
 // Plain words for each choice: what happens and who pays
 const PLAIN: Record<string, string> = {
   unit_sends_rest: '📦 Our unit sends it in the next truck',
@@ -282,7 +314,7 @@ const plain = (a: string) => (PLAIN[a] || ACTIONS[a].label).replace('Supplier', 
 function TruckCard({ s, ds, startOpen }: { s: any; ds: any[]; startOpen?: boolean }) {
   plainWho = PARTIES_KIND(s) === 'customer' ? party(s.party).name : '';
   const { dispatch } = useStore();
-  const now = Date.now();
+  const now = clockNow();
   const [more, setMore] = useState(Boolean(startOpen));
   const [pick, setPick] = useState<{ kind: string; action: string } | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -326,7 +358,9 @@ function TruckCard({ s, ds, startOpen }: { s: any; ds: any[]; startOpen?: boolea
 
         {s.ask && !reply && <div id={`asked-${s.id}`} className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">⏳ Asked {sender} {when(s.ask.at, now)}.{reminded && <span className="block">⏰ No reply after {REMIND_H} hours.</span>}</div>}
         {reply && <div id={`reply-${s.id}`} className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-950">💬 <b>{byText}</b>, {when(reply.at, now)}: “{REPLIES[reply.kind].label}{reply.dueAt ? `, by ${dayLabel(reply.dueAt)}` : ''}”</div>}
-        {reply && !ready.length && <div className="text-xs text-slate-600">💡 They say they sent it all. Compare their loading photo with your stack photo, then choose below.</div>}
+        {reply && !ready.length && reply.kind === 'sent_full' && <PhotoCheck s={s} ds={ds} sender={sender} />}
+        {reply && !ready.length && reply.kind !== 'sent_full' && <div className="text-xs text-slate-600">💡 Choose below.</div>}
+        {reply?.kind === 'transporter' && ready.length > 0 && <div id={`why-${s.id}`} className="text-xs text-slate-600">💡 {s.flow === 'inbound' ? `${sender} arranged the truck, so they claim from their transporter; you pay less on their bill.` : s.flow === 'outbound' ? `It was our truck: the customer pays less, and we claim it from our transporter.` : `After you decide, send the claim pack to the transporter and set when they pay.`}</div>}
 
         {ready.length > 0 && (!needsReply || reply) ? (
           <div className="space-y-1.5">
@@ -366,7 +400,7 @@ function TruckCard({ s, ds, startOpen }: { s: any; ds: any[]; startOpen?: boolea
 // when that truck is counted the owner accepts it and the accountant notes it on the first bill.
 function PromiseCard({ d, s }: { d: any; s: any }) {
   const { state, dispatch } = useStore();
-  const now = Date.now();
+  const now = clockNow();
   const late = diffOverdue(d, now);
   const dw = dueWhen(d.decision.dueAt, now);
   const carrying = state.shipments.find((x: any) => !x.cancelledAt && (x.fulfils || []).includes(d.id) && !x.receipt);
@@ -394,15 +428,17 @@ function PromiseCard({ d, s }: { d: any; s: any }) {
         : late ? `⏰ Late: due ${dayLabel(d.decision.dueAt)} and nothing came from ${sender}.`
         : dw === 'today' ? `📅 Today is the promised date: ${sender} promised ${d.qty} ${shortItem(d.item)}. Nothing has come yet.`
         : dw === 'tomorrow' ? `📅 Tomorrow: ${sender} promised ${d.qty} ${shortItem(d.item)}.`
+        : d.decision.action === 'claim' ? `🚚 Claim from the transporter: send them the claim pack. They should pay by ${dayLabel(d.decision.dueAt)}.`
         : delivers ? `📅 ${sender} marks the truck that carries it. Due ${dayLabel(d.decision.dueAt)}; shows Late if nothing comes.`
         : `📅 Due ${dayLabel(d.decision.dueAt)}; shows Late if nothing comes.`}</div>
+      {d.decision.action === 'claim' && <a id={`claim-pack-${d.id}`} href={shareWhatsApp(claimPack(s, d))} target="_blank" rel="noreferrer" className="inline-flex text-[11px] font-bold text-emerald-800 border border-emerald-200 bg-emerald-50 rounded-md px-2 py-1">📤 Send the claim pack to the transporter</a>}
       {!d.came && !carrying && (late || dw === 'today') && s.party && senderName(s) === party(s.party)?.name && <a id={`nudge-${d.id}`} href={shareWhatsApp(`${COMPANY.name}: a reminder about ${loadName(s.id)}. You promised ${d.qty} ${shortItem(d.item)} by ${dayLabel(d.decision.dueAt)}. Has the truck left?`)} target="_blank" rel="noreferrer" className="inline-flex text-[11px] font-bold text-emerald-800 border border-emerald-200 bg-emerald-50 rounded-md px-2 py-1">💬 Remind {party(s.party).name} on WhatsApp</a>}
       {(d.came || guess) && <div className="flex gap-2">
         <button id={`settle-${d.id}`} onClick={() => dispatch({ type: 'SETTLE', diffId: d.id, note: `Came in ${loadName((d.came?.load) || guess.id)}`, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>✓ Accept: it came</button>
         {guess && <button id={`broken-${d.id}`} onClick={() => dispatch({ type: 'PROMISE_BROKEN', diffId: d.id, actor: 'Owner' })} className={`${btn} border border-slate-300 bg-white`}>No</button>}
       </div>}
       {!d.came && !guess && !carrying && (late || !delivers) && <div className="flex gap-2">
-        {!delivers && <button id={`settle-${d.id}`} onClick={() => dispatch({ type: 'SETTLE', diffId: d.id, note: 'Done', actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>✓ Done</button>}
+        {!delivers && <button id={`settle-${d.id}`} onClick={() => dispatch({ type: 'SETTLE', diffId: d.id, note: d.decision.action === 'claim' ? `Transporter paid ${inr0(d.value)}` : 'Done', amount: d.value, actor: 'Owner' })} className={`${btn} bg-emerald-600 text-white`}>{d.decision.action === 'claim' ? `✓ Transporter paid ${inr0(d.value)}` : '✓ Done'}</button>}
         {late && <button id={`broken-${d.id}`} onClick={() => dispatch({ type: 'PROMISE_BROKEN', diffId: d.id, actor: 'Owner' })} className={`${btn} border border-slate-300 bg-white`}>Did not come: choose again</button>}
       </div>}
     </div>
@@ -412,7 +448,7 @@ function PromiseCard({ d, s }: { d: any; s: any }) {
 // Newest things staff did, at the very top: counts submitted (matched or not) and requests
 function LatestFromStaff() {
   const { state, dispatch } = useStore();
-  const now = Date.now();
+  const now = clockNow();
   const items: { at: number; icon: string; text: string; tone: string; target: string; link?: any }[] = [];
   for (const s of state.shipments) {
     if (!s.receipt || now - s.receipt.at > 24 * 3600000) continue;
@@ -626,24 +662,40 @@ export function EvidenceView({ id, token }: { id: string; token: string }) {
   );
 }
 
-// One grid row for an accountant's entry: the load, what was sent and counted, what happened, what was agreed
-function storyRow(state: any, d: any, onDone?: () => void): LedgerRow {
-  const df = d.diffId ? diffOf(state, d.diffId) : null;
-  const s = shipmentOf(state, df?.shipmentId || d.shipmentId);
-  const line = df && s ? s.lines.find((l: any) => l.id === df.lineId) : null;
-  const rc = df && s?.receipt ? s.receipt.lines?.[df.lineId] : null;
-  const reply = s?.ask?.reply || s?.coAsk?.reply;
-  const amt = entryAmount(d);
-  const dec = df?.decision;
-  return {
-    id: d.id, date: new Date(dec?.at || d.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-    load: s ? loadName(s.id) : '', route: s ? route(s) : '', item: df ? shortItem(df.item) : '',
-    sent: line ? line.qty : '', counted: rc ? `${rc.counted}${rc.damaged ? ` (${rc.damaged} damaged)` : ''}` : '',
-    happened: df ? `${df.qty} ${KIND_LABEL[df.kind].toLowerCase()}${reply ? ` · sender: “${REPLIES[reply.kind].label}”` : ''}` : '',
-    agreed: s?.coDecision ? `${party(s.party).name}: ${CO_ACTIONS[s.coDecision.action]}` : dec ? `${ACTIONS[dec.action]?.label || dec.action}${dec.dueAt ? ` · by ${dayLabel(dec.dueAt)}` : ''}` : '',
-    entry: `${DRAFT_LABEL[d.type]}${d.party && party(d.party) ? `: ${party(d.party).name}` : ''}`,
-    amount: amt != null ? inr0(amt) : '', done: d.status === 'sent', onDone, doneId: `done-${d.id}`,
-  };
+// The accountant's grid: a row for every decision from the day the owner decides, with what to do now
+const DELIVERS = ['unit_sends_rest', 'replace', 'send_rest', 'send_replacement', 'return_extra', 'customer_returns', 'jobworker_sends_rest', 'jobworker_replaces'];
+const short = (t: number) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+function decisionRows(state: any, dispatch: (a: any) => void, now: number): LedgerRow[] {
+  return state.diffs.filter((d: any) => d.decision).sort((a: any, b: any) => b.decision.at - a.decision.at).slice(0, 40).map((d: any) => {
+    const s = shipmentOf(state, d.shipmentId);
+    plainWho = PARTIES_KIND(s) === 'customer' ? party(s.party).name : '';
+    const line = s.lines.find((l: any) => l.id === d.lineId);
+    const rc = s.receipt?.lines?.[d.lineId];
+    const reply = s.ask?.reply || s.coAsk?.reply;
+    const drafts = state.drafts.filter((x: any) => x.diffId === d.id && x.status !== 'rejected');
+    const pending = drafts.find((x: any) => x.status === 'pending');
+    const sent = drafts.find((x: any) => x.status === 'sent');
+    const a = d.decision.action;
+    const due = d.decision.dueAt;
+    const late = d.status === 'waiting' && due && now > due;
+    let status = ''; let tone: LedgerRow['tone'] = 'wait';
+    if (pending) { tone = 'todo'; status = pending.type === 'match_note' ? '🧾 It came: note it on the first bill' : pending.type === 'claim_note' ? '💰 Transporter paid: enter the money received' : `🧾 Enter now: ${DRAFT_LABEL[pending.type]}${pending.party && party(pending.party) ? ` to ${party(pending.party).name}` : ''}`; }
+    else if (d.status === 'waiting' && d.came) status = `📦 Came on ${loadName(d.came.load)}: owner to accept`;
+    else if (d.status === 'waiting' && a === 'claim') { tone = late ? 'late' : 'wait'; status = late ? `⏰ Claim late: transporter has not paid` : '🚚 Claim sent: enter it when the transporter pays'; }
+    else if (d.status === 'waiting' && DELIVERS.includes(a)) { tone = late ? 'late' : 'wait'; status = late ? '⏰ Late, nothing came: do not pay this part' : '⏳ Waiting for the truck: do not pay this part yet'; }
+    else if (d.status === 'waiting') status = '⏳ Waiting';
+    else if (d.status === 'investigating') status = '🔍 The owner is checking';
+    else { tone = 'done'; status = sent ? '✓ Done' : '✓ Closed: nothing to enter'; }
+    const amt = pending ? entryAmount(pending) : sent ? entryAmount(sent) : null;
+    return {
+      id: d.id, date: short(d.decision.at), load: loadName(s.id), route: route(s), item: shortItem(d.item),
+      sent: line ? line.qty : '', counted: rc ? `${rc.counted}${rc.damaged ? ` (${rc.damaged} damaged)` : ''}` : '',
+      happened: `${d.qty} ${KIND_LABEL[d.kind].toLowerCase()}${reply ? ` · sender: “${REPLIES[reply.kind].label}”` : ''}`,
+      decision: `${plain(a)}${/decided:/.test(d.decision.note || '') ? ` (${d.decision.note.split(' decided:')[0]} decided)` : ''}`,
+      by: due ? dayLabel(due) : '—', status, tone, amount: inr0(amt != null ? amt : d.value),
+      onDone: pending ? () => dispatch({ type: 'SEND_TO_ACCOUNTANT', ids: [pending.id], actor: 'Accountant' }) : undefined, doneId: pending ? `done-${pending.id}` : undefined,
+    };
+  });
 }
 
 // The accountant does not log in. The owner sends a pack: a printable report and one Tally file,
@@ -655,7 +707,7 @@ export function AccountantPanel({ mode = 'owner' }: { mode?: 'owner' | 'accounta
   const [showAll, setShowAll] = useState(false);
   const [sheet, setSheet] = useState('');
   const [undoing, setUndoing] = useState<string | null>(null);
-  const now = Date.now();
+  const now = clockNow();
   const stamp = tallyDate(now);
   // your own decisions first (they can still be undone); the report and Tally file keep import order
   const listed = [...ready.filter((d: any) => d.diffId).sort((a: any, b: any) => b.createdAt - a.createdAt), ...(mode === 'accountant' ? [] : ready.filter((d: any) => !d.diffId))];
@@ -676,7 +728,6 @@ export function AccountantPanel({ mode = 'owner' }: { mode?: 'owner' | 'accounta
           </div>
           {mode === 'accountant' && <div id="acc-todo-head" className="text-sm font-bold text-slate-900">To do · {listed.length}{stockOnly ? <span className="font-normal text-xs text-slate-500"> (plus {stockOnly} routine stock entries, already in the Tally file)</span> : null}</div>}
           {mode === 'accountant' && !listed.length && <div className="text-xs text-emerald-800">✓ Nothing to do from the owner's decisions.</div>}
-          {mode === 'accountant' && <LedgerGrid id="acc-grid" rows={listed.map((d: any) => storyRow(state, d, () => dispatch({ type: 'SEND_TO_ACCOUNTANT', ids: [d.id], actor: 'Accountant' })))} />}
           {mode !== 'accountant' && <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
             {shown.map((d: any) => {
               const amt = entryAmount(d);
@@ -700,6 +751,7 @@ export function AccountantPanel({ mode = 'owner' }: { mode?: 'owner' | 'accounta
           {mode === 'owner' && listed.length > 3 && <button onClick={() => setShowAll(!showAll)} className="text-[11px] font-bold text-slate-600 cursor-pointer">{showAll ? 'Show fewer' : `Show all ${listed.length}`}</button>}
         </>
       )}
+      {mode === 'accountant' && <div className="space-y-1.5"><div id="acc-grid-head" className="text-sm font-bold text-slate-900">Every decision, and what to do now</div><LedgerGrid id="acc-grid" rows={decisionRows(state, dispatch, now)} /></div>}
       {packs.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Sent</div>
@@ -724,7 +776,7 @@ function JobworkPanel() {
   const { state } = useStore();
   const open = jobworkOpen(state).sort((a: any, b: any) => jobworkDueAt(a) - jobworkDueAt(b));
   if (!open.length) return null;
-  const now = Date.now();
+  const now = clockNow();
   return (
     <Panel eyebrow="Job work" title={`Your goods with job workers · ${open.length} load${open.length > 1 ? 's' : ''}`}>
       <div className="space-y-2">

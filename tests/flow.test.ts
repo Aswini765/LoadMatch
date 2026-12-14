@@ -622,4 +622,29 @@ test('promise dates: tomorrow, today, late', () => {
   assert.equal(dueWhen(new Date(2026, 11, 20, 18).getTime(), now), '');
 });
 
+
+test('transporter claim: the owner marks it paid, the accountant enters the money received', () => {
+  let s = buildInitialState(); let id: any;
+  [s, id] = sentTransfer(s) as any;
+  s = run(s, { type: 'SUBMIT_RECEIPT', id, token: 'tok123', by: 'Ravi', lines: { L1: { counted: 97, damaged: 0 }, L2: { counted: 50, damaged: 0 } } });
+  const d = diffsOf(s, id)[0];
+  s = run(s, { type: 'DECIDE', diffId: d.id, action: 'claim', dueAt: Date.now() + 7 * 86400000, actor: 'Owner' });
+  assert.equal(diffOf(s, d.id).status, 'waiting');
+  s = run(s, { type: 'SETTLE', diffId: d.id, amount: d.value, note: 'Transporter paid', actor: 'Owner' });
+  const cn = s.drafts.find((x: any) => x.diffId === d.id && x.type === 'claim_note');
+  assert.ok(cn && cn.amount === d.value && /Transporter paid/.test(cn.narration));
+});
+
+test('"we loaded it all": no automatic step; the owner checks photos and decides, or recounts', () => {
+  let s = buildInitialState(); let id: any;
+  [s, id] = sentTransfer(s) as any;
+  s = run(s, { type: 'SUBMIT_RECEIPT', id, token: 'tok123', by: 'Ravi', lines: { L1: { counted: 98, damaged: 0 }, L2: { counted: 50, damaged: 0 } } });
+  s = run(s, { type: 'ASK_SENDER', id, actor: 'Owner' }, { type: 'SENDER_REPLY', id, token: shipmentOf(s, id).token, kind: 'sent_full', by: 'Ramesh', actor: 'Ramesh' });
+  const d = diffsOf(s, id)[0];
+  assert.equal(suggestFor(shipmentOf(s, id), d), null);
+  s = run(s, { type: 'REOPEN_COUNT', id, note: 'they say they loaded it all', actor: 'Owner' });
+  assert.equal(shipmentOf(s, id).receipt, null);
+  assert.equal(diffsOf(s, id).length, 0);
+});
+
 console.log(`\n${passed} tests passed`);
