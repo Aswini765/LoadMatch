@@ -118,6 +118,17 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
   CANCELLED: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
 };
 export const receiptOverdue = (state: any, s: any, now = Date.now()) => Boolean(s.sentAt && !s.receipt && !s.cancelledAt && now - s.sentAt > state.settings.receiptHours * HOUR);
+// A promise date as people say it: tomorrow, today, or late (after the day has passed)
+export const dueWhen = (dueAt: number | null | undefined, now = Date.now()): '' | 'tomorrow' | 'today' | 'late' => {
+  if (!dueAt) return '';
+  if (now > dueAt) return 'late';
+  const day = (t: number) => new Date(t).toDateString();
+  if (day(dueAt) === day(now)) return 'today';
+  if (day(dueAt) === day(now + 86400000)) return 'tomorrow';
+  return '';
+};
+// A customer who saved one of our trucks is on LoadMatch: later trucks to them go straight into their app
+export const partnerJoined = (state: any, party: string) => state.shipments.some((s: any) => s.party === party && s.coSaved);
 export const diffOverdue = (d: any, now = Date.now()) => d.status === 'waiting' && d.decision?.dueAt && now > d.decision.dueAt;
 export const lossValue = (d: any) => (d.decision && ACTIONS[d.decision.action]?.loss ? d.value : 0);
 
@@ -363,7 +374,7 @@ export function reducer(state: any, action: any): any {
       if (!String(action.truckNo || '').trim() || !String(action.ref || '').trim()) return state;
       if (flow === 'transfer' && (!UNITS[action.fromUnit] || !UNITS[action.toUnit] || action.fromUnit === action.toUnit)) return state;
       if (flow === 'outbound' && (!UNITS[action.fromUnit] || PARTIES[action.party]?.kind !== 'customer')) return state;
-      if (flow === 'inbound' && (!UNITS[action.toUnit] || PARTIES[action.party]?.kind !== 'supplier')) return state;
+      if (flow === 'inbound' && (!UNITS[action.toUnit] || !(PARTIES[action.party]?.kind === 'supplier' || (PARTIES[action.party]?.kind === 'customer' && action.byPartner)))) return state;
       if (flow === 'jobwork_out' && (!UNITS[action.fromUnit] || PARTIES[action.party]?.kind !== 'jobworker')) return state;
       if (flow === 'jobwork_in') {
         const out = shipmentOf(state, action.parentId);
@@ -386,6 +397,8 @@ export function reducer(state: any, action: any): any {
         parentId: action.parentId || null,
         // a supplier delivery the owner expects (from the order); the store marks it arrived and counts it
         expectedOn: action.expectedOn || null,
+        // a truck the other company sent us from their own LoadMatch (it shows in their app too)
+        byPartner: Boolean(action.byPartner), coSaved: action.byPartner ? { at, auto: true } : null,
         // promises this load keeps (a supplier's replacement, goods we owe a customer, a job worker's balance)
         fulfils: (action.fulfils || []).filter((id: string) => { const d = diffOf(state, id); return d && d.status === 'waiting' && (action.lines || []).some((l: any) => l.item === d.item); }),
         billing: flow.startsWith('jobwork') ? 'none' : flow === 'transfer' ? (['none', 'invoice'].includes(action.billing) ? action.billing : (sameGstin(state, action.fromUnit, action.toUnit) ? 'none' : 'invoice')) : 'invoice',
@@ -539,7 +552,8 @@ export function reducer(state: any, action: any): any {
       if (!s || s.sentAt || s.cancelledAt) return state;
       if (!atGate(s.flow) && !s.loading?.endAt) return state; // loading must be finished before the truck leaves
       if (!action.token || String(action.token).length < 6) return state;
-      let next = putShipment(state, audit({ ...s, sentAt: at, token: action.token }, at, actor, atGate(s.flow) ? 'COUNT_STARTED' : 'SENT', atGate(s.flow) ? 'Gate count opened.' : 'Truck left; receiver link shared.'));
+      const auto = s.flow === 'outbound' && !s.coSaved && partnerJoined(state, s.party);
+      let next = putShipment(state, audit({ ...s, sentAt: at, token: action.token, ...(auto ? { coSaved: { at, auto: true } } : {}) }, at, actor, atGate(s.flow) ? 'COUNT_STARTED' : 'SENT', atGate(s.flow) ? 'Gate count opened.' : 'Truck left; receiver link shared.'));
       if (s.flow === 'transfer' && s.billing === 'invoice') {
         next = addDraft(next, {
           type: 'branch_invoice', purpose: 'dispatch', createdAt: at, shipmentId: s.id, ref: s.ref,
@@ -634,7 +648,7 @@ export function reducer(state: any, action: any): any {
       }
       if (s.flow === 'inbound') {
         const lines = s.lines.map((l: any) => ({ ...priced(l.item, counts[l.id].counted - counts[l.id].damaged), godown: godownOf(s.toUnit) })).filter((l: any) => l.qty > 0);
-        if (lines.length) next = addDraft(next, { type: 'receipt_note', purpose: 'receipt', createdAt: at, shipmentId: s.id, party: s.party, ref: s.ref, lines, narration: `${s.id}: goods received against supplier bill ${s.ref}, truck ${s.truckNo}; good units only, counted at the gate by ${receipt.by}.` });
+        if (lines.length) next = addDraft(next, { type: 'receipt_note', purpose: 'receipt', createdAt: at, shipmentId: s.id, party: s.party, ref: s.ref, lines, narration: s.byPartner ? `${s.id}: goods sent back by ${PARTIES[s.party]?.name} on their challan ${s.ref}, truck ${s.truckNo}; good units only, counted at the gate by ${receipt.by}.` : `${s.id}: goods received against supplier bill ${s.ref}, truck ${s.truckNo}; good units only, counted at the gate by ${receipt.by}.` });
       }
       return next;
     }
@@ -692,7 +706,7 @@ export function reducer(state: any, action: any): any {
     }
     case 'CO_ASK': {
       const s = shipmentOf(state, action.id);
-      if (!s || !s.coSaved || !s.receipt || s.coAsk || !diffsOf(state, s.id).some((d: any) => d.status === 'open' || d.status === 'investigating')) return state;
+      if (!s || !s.coSaved || s.byPartner || !s.receipt || s.coAsk || !diffsOf(state, s.id).some((d: any) => d.status === 'open' || d.status === 'investigating')) return state;
       return putShipment(state, audit({ ...s, coAsk: { at } }, at, actor, 'CO_ASKED', `${PARTIES[s.party]?.name} asked what happened.`));
     }
     case 'CO_REPLY': {
@@ -704,7 +718,7 @@ export function reducer(state: any, action: any): any {
     case 'CO_DECIDE': {
       // their decision is also ours: next truck → we send the rest; they pay less → our credit note; they take the loss → closed
       const s = shipmentOf(state, action.id);
-      if (!s || !s.coSaved || s.coDecision || !CO_ACTIONS[action.action]) return state;
+      if (!s || !s.coSaved || s.byPartner || s.coDecision || !CO_ACTIONS[action.action]) return state;
       const due = Number(action.dueAt) || at + 2 * 86400000;
       if (action.action === 'next_truck' && !(due > at)) return state;
       let next = putShipment(state, audit({ ...s, coDecision: { action: action.action, dueAt: action.action === 'next_truck' ? due : null, at, doneAt: null } }, at, actor, 'CO_DECIDED', `${PARTIES[s.party]?.name}: ${CO_ACTIONS[action.action]}.`));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   OPTIONS, jobworkBalance, jobworkDueAt, jobworkOpen, childrenOf, parentOf, JOBWORK_DAYS,
   reducer, buildInitialState, shipmentOf, packLoad, unpackLoad, packCount, unpackCount, optionsFor, diffsOf, diffOf, shipmentStatus, receiptOverdue, diffOverdue, truckSummary, evidenceText, importOrder,
-  suggestFor, cameLater, senderIsUs,
+  suggestFor, cameLater, senderIsUs, dueWhen, partnerJoined,
 } from '../src/core.ts';
 import { voucherXml } from '../src/lib/tally.ts';
 import { taxLines } from '../src/lib/tax.ts';
@@ -586,6 +586,40 @@ test('the assistant notices when a later truck brought the promised goods', () =
   let id: any; [s, id] = sentTransfer(s, [{ item: 'PLY-18', qty: 6 }]);
   s = run(s, { type: 'SUBMIT_RECEIPT', id, token: 'tok123', by: 'Ravi', lines: { L1: { counted: 6, damaged: 0 } } });
   assert.equal(cameLater(s, diffOf(s, d.id))?.id, id);
+});
+
+
+test('a customer on LoadMatch: after they save one truck, the next trucks go straight into their app', () => {
+  let s = buildInitialState();
+  const send = (st: any) => { st = run(st, { type: 'CREATE_SHIPMENT', flow: 'outbound', fromUnit: 'BLR', party: 'deccan', truckNo: 'KA 1', ref: 'INV-1', lines: [{ item: 'BOX-NL', qty: 10 }] }); const id = lastShip(st).id; return [run(st, { type: 'LOADING', id, point: 'Dock 1', phase: 'start' }, { type: 'LOADING', id, phase: 'end' }, { type: 'SEND_TO_RECEIVER', id, token: 'tok123' }), id]; };
+  let a: string, b: string;
+  [s, a] = send(s) as any;
+  assert.equal(shipmentOf(s, a).coSaved, null);
+  s = run(s, { type: 'CO_SAVE', id: a });
+  assert.ok(partnerJoined(s, 'deccan'));
+  [s, b] = send(s) as any;
+  assert.ok(shipmentOf(s, b).coSaved?.auto);
+});
+
+test('the other company sends a truck back from their app: it is ours to count, gaps come to our owner', () => {
+  let s = buildInitialState();
+  s = run(s, { type: 'CREATE_SHIPMENT', flow: 'inbound', toUnit: 'MYS', party: 'deccan', truckNo: 'TN 1', ref: 'RET-1', lines: [{ item: 'BOX-NL', qty: 10 }] });
+  assert.equal(lastShip(s).party === 'deccan' && lastShip(s).ref === 'RET-1', false, 'a customer cannot send unless it is from their own LoadMatch');
+  s = run(s, { type: 'CREATE_SHIPMENT', flow: 'inbound', byPartner: true, toUnit: 'MYS', party: 'deccan', truckNo: 'TN 1', ref: 'RET-1', lines: [{ item: 'BOX-NL', qty: 10 }] });
+  const id = lastShip(s).id;
+  assert.ok(lastShip(s).byPartner && lastShip(s).coSaved);
+  s = run(s, { type: 'SEND_TO_RECEIVER', id, token: 'tok123' }, { type: 'SUBMIT_RECEIPT', id, token: 'tok123', by: 'Ramesh', lines: { L1: { counted: 8, damaged: 0 } } });
+  const d = diffsOf(s, id)[0];
+  assert.equal(d.kind, 'short'); assert.equal(d.qty, 2);
+  assert.ok(draftsFor(s, id).some((x: any) => /sent back by Deccan/.test(x.narration)));
+});
+
+test('promise dates: tomorrow, today, late', () => {
+  const now = new Date(2026, 11, 14, 10).getTime();
+  assert.equal(dueWhen(new Date(2026, 11, 15, 18).getTime(), now), 'tomorrow');
+  assert.equal(dueWhen(new Date(2026, 11, 14, 18).getTime(), now), 'today');
+  assert.equal(dueWhen(new Date(2026, 11, 13, 18).getTime(), now), 'late');
+  assert.equal(dueWhen(new Date(2026, 11, 20, 18).getTime(), now), '');
 });
 
 console.log(`\n${passed} tests passed`);

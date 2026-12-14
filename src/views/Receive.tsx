@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Camera, Lock, CheckCircle2, AlertTriangle, Minus, Plus, ChevronLeft, ChevronRight, MessageCircle, PackageCheck, Warehouse, ArrowRight, Wrench } from 'lucide-react';
 import { useStore, item, party, route, shipmentOf, diffsOf, shipmentStatus, receiverPath, countBackPath, unpackLoad, unpackCount, reducer, countedByUs, atGate, jobworkOpen, loadName, FLOW_LABEL, REPLIES, ACTIONS, CO_ACTIONS, coSuggest } from '../store.tsx';
 import Home from './Home.tsx';
-import { Stepper } from './Staff.tsx';
+import { Stepper, Plate } from './Staff.tsx';
+import { dueWhen, KIND_LABEL } from '../core.ts';
+import { UNITS } from '../data/seed.ts';
+import { LedgerGrid } from './Ledger.tsx';
 import { TruckSheet } from './Owner.tsx';
 import { CameraButton, DateChips, dayLabel } from './sim.tsx';
 import { LOADING_POINTS, COMPANY } from '../data/seed.ts';
@@ -328,20 +331,24 @@ function saveToCompany(s: any, hash: string, dispatch: (a: any) => void) {
 }
 // the trucks this customer saved, newest first, with what the customer sees about each
 export function coTrucks(state: any, partyId: string) {
-  return state.shipments.filter((s: any) => s.flow === 'outbound' && s.party === partyId && s.coSaved && !s.cancelledAt)
+  const now = Date.now();
+  return state.shipments.filter((s: any) => (s.flow === 'outbound' || s.byPartner) && s.party === partyId && s.coSaved && !s.cancelledAt)
     .map((s: any) => {
       const ds = diffsOf(state, s.id);
       const open = ds.filter((d: any) => d.status === 'open' || d.status === 'investigating');
-      const owed = s.coDecision?.action === 'next_truck' ? ds.filter((d: any) => d.status === 'waiting') : [];
-      const came = owed.filter((d: any) => d.came);
-      const needsOwner = Boolean(s.receipt && open.length && !s.coDecision && (!s.coAsk || s.coAsk.reply)) || came.length > 0;
+      // promises between the two companies: what we owe them (their decision) or what they owe us (our owner's decision)
+      const owed = (s.byPartner ? ds.filter((d: any) => d.status === 'waiting' && ['replace', 'debit_note'].includes(d.decision?.action)) : s.coDecision?.action === 'next_truck' ? ds.filter((d: any) => d.status === 'waiting') : []);
+      const came = s.byPartner ? [] : owed.filter((d: any) => d.came);
+      const remind = owed.filter((d: any) => !d.came && dueWhen(d.decision?.dueAt, now));
+      const asked = Boolean(s.byPartner && s.ask && !s.ask.reply);
+      const needsOwner = asked || remind.length > 0 || (!s.byPartner && (Boolean(s.receipt && open.length && !s.coDecision && (!s.coAsk || s.coAsk.reply)) || came.length > 0));
       const todo = Boolean(s.coDecision && ['pay_less', 'accept'].includes(s.coDecision.action) && !s.coDecision.doneAt);
-      return { s, ds, open, owed, came, needsOwner, todo, at: s.coAsk?.reply?.at || s.receipt?.at || s.sentAt || s.coSaved.at };
+      return { s, ds, open, owed, came, remind, asked, needsOwner, todo, at: remind.length ? now : s.ask?.at || s.coAsk?.reply?.at || s.receipt?.at || s.sentAt || s.coSaved.at };
     }).sort((x: any, y: any) => y.at - x.at);
 }
 export const coCounts = (state: any, partyId: string) => {
   const t = coTrucks(state, partyId);
-  return { staff: t.filter((x: any) => !x.s.receipt).length, owner: t.filter((x: any) => x.needsOwner).length, accountant: t.filter((x: any) => x.todo).length };
+  return { staff: t.filter((x: any) => !x.s.receipt && !x.s.byPartner).length, owner: t.filter((x: any) => x.needsOwner).length, accountant: t.filter((x: any) => x.todo).length };
 };
 const coFrom = (s: any) => `${COMPANY.name}, ${route(s).split(' → ')[0].replace(' unit', '')}`;
 const coWhat = (ds: any[]) => [['short', 'missing'], ['damaged', 'damaged'], ['excess', 'extra']].map(([k, w]) => { const n = ds.filter((d: any) => d.kind === k).reduce((a: number, d: any) => a + d.qty, 0); return n ? `${n} ${w}` : ''; }).filter(Boolean).join(', ');
@@ -365,7 +372,7 @@ function PartnerOwner({ partyId }: { partyId: string }) {
   const [keep, setKeep] = useState('');
   const now = Date.now();
   const rows = coTrucks(state, partyId);
-  const need = rows.filter((r: any) => r.needsOwner || (r.s.receipt && r.open.length && !r.s.coDecision));
+  const need = rows.filter((r: any) => r.needsOwner || (!r.s.byPartner && r.s.receipt && r.open.length && !r.s.coDecision));
   const info = rows.filter((r: any) => !need.includes(r));
   const shown = all ? need : need.slice(0, 3);
   const me = `Owner, ${party(partyId)?.name}`;
@@ -376,7 +383,8 @@ function PartnerOwner({ partyId }: { partyId: string }) {
       <div><h1 className="text-2xl font-bold text-slate-950">Owner</h1><p className="text-sm text-slate-600">You see only what is missing, damaged or extra, and what your suppliers answer.</p></div>
       <div className="flex items-baseline justify-between"><div className="text-lg font-bold text-slate-950">{need.length ? `${need.length} need${need.length === 1 ? 's' : ''} you` : 'All clear ✓'}</div><div className="text-xs text-slate-500">Newest first</div></div>
       {!rows.length && <Note tone="go">When a supplier sends you a LoadMatch link on WhatsApp, tap “I am the owner: save it to my company”. The truck shows here and at your store.</Note>}
-      {shown.map(({ s, open, came, owed }: any) => {
+      {shown.map(({ s, open, came, owed, remind, asked }: any) => {
+        if (s.byPartner || (remind.length && !came.length && !open.length)) return <CoPromiseCard key={s.id} s={s} remind={remind} asked={asked} partyId={partyId} onOpen={() => setSheet(s.id)} />;
         const value = open.reduce((a: number, d: any) => a + d.value, 0);
         const reply = s.coAsk?.reply;
         const sug = coSuggest(s);
@@ -420,11 +428,52 @@ function PartnerOwner({ partyId }: { partyId: string }) {
       {info.length > 0 && <div className="space-y-1">
         <div className="text-xs font-bold text-slate-500 pt-1">Also, nothing to do</div>
         {info.slice(0, 5).map(({ s, open, owed }: any) => {
-          const t = !s.receipt ? `🚚 ${loadName(s.id)} from ${coFrom(s)} is on the way` : !diffsOf(state, s.id).length ? `✅ ${loadName(s.id)} · all matched` : s.coDecision ? `🧾 ${loadName(s.id)} · decided: ${CO_ACTIONS[s.coDecision.action]}${s.coDecision.dueAt ? ` by ${dayLabel(s.coDecision.dueAt)}` : ''}${owed.length && !owed.some((d: any) => d.came) ? ' · waiting for the truck' : ''}` : `⏳ ${loadName(s.id)} · ${coWhat(open)} · waiting for ${COMPANY.name}'s answer`;
+          const t = s.byPartner ? (!s.receipt ? `🚚 ${loadName(s.id)} · you sent it to ${coFrom(s).split(', ')[0]}, ${route(s).split(' → ')[1]} · on the way` : !diffsOf(state, s.id).length ? `✅ ${loadName(s.id)} · ${COMPANY.name} counted it: all OK` : s.ask?.reply ? `💬 ${loadName(s.id)} · you answered: ${REPLIES[s.ask.reply.kind].label}` : `🔢 ${loadName(s.id)} · ${COMPANY.name} counted: ${coWhat(open)} · their owner is checking`)
+            : !s.receipt ? `🚚 ${loadName(s.id)} from ${coFrom(s)} is on the way` : !diffsOf(state, s.id).length ? `✅ ${loadName(s.id)} · all matched` : s.coDecision ? `🧾 ${loadName(s.id)} · decided: ${CO_ACTIONS[s.coDecision.action]}${s.coDecision.dueAt ? ` by ${dayLabel(s.coDecision.dueAt)}` : ''}${owed.length && !owed.some((d: any) => d.came) ? ' · waiting for the truck' : ''}` : `⏳ ${loadName(s.id)} · ${coWhat(open)} · waiting for ${COMPANY.name}'s answer`;
           return <button key={s.id} id={`co-own-${s.id}`} onClick={() => setSheet(s.id)} className="w-full text-left bg-white border border-slate-200 hover:border-slate-400 rounded-lg px-3 py-2 text-xs flex items-center gap-2 cursor-pointer"><span className="flex-1"><b className="text-slate-800">{t}</b><span className="block text-slate-500">{when(s.coDecision?.at || s.receipt?.at || s.sentAt)}</span></span><span className="text-slate-400 font-bold">›</span></button>;
         })}
       </div>}
       {sheet && <TruckSheet id={sheet} onClose={() => setSheet('')} />}
+    </div>
+  );
+}
+
+// A truck they sent us that Kaveri asks about, or a promise between the companies whose date is near
+function CoPromiseCard({ s, remind, asked, partyId, onOpen }: { s: any; remind: any[]; asked: boolean; partyId: string; onOpen: () => void }) {
+  const { state, dispatch } = useStore();
+  const [pickNext, setPickNext] = useState(false);
+  const [due, setDue] = useState<number | null>(null);
+  const name = party(partyId)?.name;
+  const ds = diffsOf(state, s.id).filter((d: any) => d.status === 'open' || d.status === 'investigating');
+  const now = Date.now();
+  const b = 'w-full min-h-[44px] rounded-xl text-sm font-bold cursor-pointer flex items-center gap-2 px-3';
+  const answer = (k: string, dueAt?: number) => dispatch({ type: 'SENDER_REPLY', id: s.id, token: s.ask.token, kind: k, dueAt, by: `Owner, ${name}`, actor: name });
+  const d0 = remind[0];
+  const dw = d0 ? dueWhen(d0.decision.dueAt, now) : '';
+  const who = s.byPartner ? 'You' : COMPANY.name;
+  const what = d0 ? `${remind.reduce((a: number, d: any) => a + d.qty, 0)} ${item(d0.item)?.name.split(',')[0]}` : '';
+  return (
+    <div id={`co-own-${s.id}`} className={`bg-white border border-slate-200 border-l-4 ${dw === 'late' ? 'border-l-rose-500' : asked ? 'border-l-sky-500' : 'border-l-amber-500'} rounded-xl p-3 space-y-2.5`}>
+      <div className="flex items-start gap-3">
+        <span className="text-2xl leading-none">{asked ? '❓' : dw === 'late' ? '⏰' : '📅'}</span>
+        <div className="flex-1 min-w-0">
+          <button id={`co-open-${s.id}`} onClick={onOpen} className="text-left text-sm font-bold text-slate-900 underline decoration-dotted cursor-pointer">{asked ? `${COMPANY.name} asks: what happened?` : `${loadName(s.id)} · ${what}`}</button>
+          <div className="text-xs text-slate-500">{s.byPartner ? `Your truck to ${COMPANY.name}, ${route(s).split(' → ')[1]} · ${loadName(s.id)}` : `From ${coFrom(s)}`}</div>
+        </div>
+      </div>
+      {asked && <>
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950">{ds.map((d: any) => <div key={d.id}>• {item(d.item)?.name.split(',')[0]}: {d.qty} {KIND_LABEL[d.kind].toLowerCase()}</div>)}</div>
+        {pickNext ? <div className="space-y-2"><div className="text-xs font-bold text-slate-700">📦 When will you send it?</div><DateChips id={`co-sdue-${s.id}`} value={due} onPick={setDue} />
+            <button id={`co-sreply-send-${s.id}`} disabled={!due} onClick={() => answer('send_next', due!)} className={`${b} justify-center bg-emerald-600 text-white disabled:opacity-40`}>📨 Send answer to {COMPANY.name.split(' ')[0]}</button>
+            <button onClick={() => setPickNext(false)} className="text-xs font-bold text-slate-500 underline cursor-pointer">← Back</button></div>
+          : Object.keys(REPLIES).map((k) => <button key={k} id={`co-sreply-${s.id}-${k}`} onClick={() => (k === 'send_next' ? setPickNext(true) : answer(k))} className={`${b} border-2 border-slate-200 bg-white text-slate-900 text-left`}><span className="text-lg">{REPLIES[k].icon}</span>{REPLIES[k].label}</button>)}
+      </>}
+      {!asked && d0 && <div id={`co-remind-${s.id}`} className={`rounded-lg px-3 py-2 text-xs border ${dw === 'late' ? 'bg-rose-50 border-rose-200 text-rose-950' : 'bg-amber-50 border-amber-200 text-amber-950'}`}>
+        {dw === 'late' ? `⏰ Late: ${who} promised ${what} by ${dayLabel(d0.decision.dueAt)}. Nothing has come yet.`
+          : dw === 'today' ? `📅 Today is the promised date: ${who === 'You' ? 'you' : who} promised ${what}${who === 'You' ? ` to ${COMPANY.name}` : ''}.`
+          : `📅 Tomorrow: ${who === 'You' ? 'you' : who} promised ${what}${who === 'You' ? ` to ${COMPANY.name}` : ''}.`}
+      </div>}
+      {!asked && d0 && !s.byPartner && (dw === 'today' || dw === 'late') && <a id={`co-nudge-${s.id}`} href={shareWhatsApp(`${name}: a reminder about ${loadName(s.id)}. You promised ${what} by ${dayLabel(d0.decision.dueAt)}. Has the truck left?`)} target="_blank" rel="noreferrer" className="inline-flex text-[11px] font-bold text-emerald-800 border border-emerald-200 bg-emerald-50 rounded-md px-2 py-1">💬 Remind {COMPANY.name} on WhatsApp</a>}
     </div>
   );
 }
@@ -437,18 +486,61 @@ function PartnerAccountant({ partyId }: { partyId: string }) {
     <div className="space-y-4 max-w-5xl mx-auto">
       <div><h1 className="text-2xl font-bold text-slate-950">Accountant</h1><p className="text-sm text-slate-600">What the owner decided, to enter in Tally. Tick each one when it is done.</p></div>
       <div className="text-lg font-bold text-slate-950">To do · {rows.filter((r: any) => !r.s.coDecision.doneAt).length}</div>
-      {!rows.length && <Note tone="go">Nothing to enter. When the owner decides that a supplier pays for missing goods, it shows here.</Note>}
-      {rows.map(({ s, ds }: any) => {
-        const v = ds.filter((d: any) => d.kind !== 'excess').reduce((a: number, d: any) => a + d.value, 0);
-        const done = s.coDecision.doneAt;
-        return (
-          <div key={s.id} id={`co-acc-${s.id}`} className={`bg-white border border-slate-200 border-l-4 ${done ? 'border-l-emerald-500' : 'border-l-violet-500'} rounded-xl p-3 flex items-center gap-3`}>
-            <span className="text-2xl">{done ? '✅' : '🧾'}</span>
-            <div className="flex-1 min-w-0"><div className="text-sm font-bold text-slate-900">{s.coDecision.action === 'pay_less' ? `Debit note to ${COMPANY.name}` : 'Write off (we take the loss)'} · {lakh(v)}</div><div className="text-xs text-slate-500">{loadName(s.id)} · their bill {s.ref} · {coWhat(ds)} · decided {when(s.coDecision.at)}</div></div>
-            {done ? <span className="text-xs font-bold text-emerald-700">Done in Tally</span> : <button id={`co-acc-done-${s.id}`} onClick={() => dispatch({ type: 'CO_DONE', id: s.id, actor: 'Accountant' })} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">Done in Tally</button>}
-          </div>
-        );
-      })}
+      {!rows.length && <Note tone="go">Nothing to enter. When your owner decides to pay less or take a loss on a truck, it shows here.</Note>}
+      <LedgerGrid id="co-acc-grid" rows={rows.map(({ s, ds }: any) => {
+        const bad = ds.filter((d: any) => d.kind !== 'excess');
+        const v = bad.reduce((a: number, d: any) => a + d.value, 0);
+        const reply = s.coAsk?.reply;
+        const items = [...new Set(bad.map((d: any) => d.item))];
+        const sent = s.lines.filter((l: any) => items.includes(l.item)).reduce((a: number, l: any) => a + l.qty, 0);
+        const counted = s.lines.filter((l: any) => items.includes(l.item)).reduce((a: number, l: any) => a + (s.receipt?.lines?.[l.id]?.counted || 0), 0);
+        return {
+          id: s.id, rowId: `co-acc-${s.id}`, date: new Date(s.coDecision.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+          load: loadName(s.id), route: `${coFrom(s)} → ${party(partyId)?.name}`, item: items.map((it: any) => item(it)?.name.split(',')[0]).join(', '),
+          sent, counted, happened: `${coWhat(bad)}${reply ? ` · ${COMPANY.name}: “${REPLIES[reply.kind].label}”` : ''}`,
+          agreed: CO_ACTIONS[s.coDecision.action], entry: s.coDecision.action === 'pay_less' ? `Debit note to ${COMPANY.name}` : 'Write off (we take the loss)',
+          amount: lakh(v), done: Boolean(s.coDecision.doneAt), onDone: () => dispatch({ type: 'CO_DONE', id: s.id, actor: 'Accountant' }), doneId: `co-acc-done-${s.id}`,
+        };
+      })} />
+    </div>
+  );
+}
+
+// Their staff send a truck to us the same way ours do: photos, driver, one button. It shows in our "Coming to you".
+function PartnerSend({ partyId }: { partyId: string }) {
+  const { state, dispatch } = useStore();
+  const units = Object.keys(UNITS);
+  const [to, setTo] = useState(units[0]);
+  const [lines, setLines] = useState<{ item: string; qty: number }[] | null>(null);
+  const [plate, setPlate] = useState('');
+  const [driver, setDriver] = useState('');
+  const [sent, setSent] = useState('');
+  const n = state.counters.trk + 1;
+  const ref = `RET-${300 + n}`;
+  const last = coTrucks(state, partyId).find((r: any) => !r.s.byPartner && r.s.receipt)?.s;
+  const readChallan = () => setLines(last ? last.lines.slice(0, 2).map((l: any) => ({ item: l.item, qty: Math.max(1, Math.round(l.qty / 10)) })) : [{ item: 'BOX-NL', qty: 10 }]);
+  const plateNo = ['TN 70 K 4521', 'TN 22 B 9013', 'KA 51 C 3307'][n % 3];
+  const name = ['Murugan', 'Selvam', 'Kumar'][n % 3];
+  const go = () => {
+    const id = `TRK-${1000 + n}`;
+    dispatch({ type: 'CREATE_SHIPMENT', id, flow: 'inbound', byPartner: true, toUnit: to, party: partyId, truckNo: plateNo, ref, driver, lines, actor: `${party(partyId)?.name} (staff)` });
+    dispatch({ type: 'SEND_TO_RECEIVER', id, token: newToken(), actor: `${party(partyId)?.name} (staff)` });
+    setSent(id); setLines(null); setPlate(''); setDriver('');
+  };
+  const step = 'text-xs font-bold text-violet-900';
+  return (
+    <div id="co-send-form" className="rounded-2xl border-2 border-violet-200 bg-violet-50 p-3 space-y-3">
+      {sent && <div id="co-sent-ok" className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-2.5 text-sm font-bold text-emerald-950">✅ {loadName(sent)} left for {COMPANY.name}. Their store counts it; you see the result here.</div>}
+      <div className={step}>1 · Where is it going?</div>
+      <div className="grid grid-cols-2 gap-2">{units.map((u) => <button key={u} id={`co-to-${u}`} onClick={() => setTo(u)} className={`min-h-[44px] rounded-xl border-2 text-sm font-bold cursor-pointer ${to === u ? 'bg-violet-700 text-white border-violet-700' : 'bg-white border-violet-200 text-slate-800'}`}>🏭 {COMPANY.name.split(' ')[0]}, {UNITS[u].name.split(' (')[0].replace(' unit', '')}</button>)}</div>
+      <div className={step}>2 · Photo of your challan</div>
+      <CameraButton id="co-photo-challan" kind="challan" label="Photo of the challan" done={Boolean(lines)} onShot={readChallan} text={ref} busyText={ref} />
+      {lines && <div id="co-lines" className="text-xs text-slate-800 space-y-0.5">{lines.map((l, i) => <div key={i}>• {item(l.item)?.name.split(',')[0]}: <b>{l.qty}</b></div>)}</div>}
+      {lines && <><div className={step}>3 · Photo of the number plate</div>
+        {plate ? <Plate no={plate} /> : <CameraButton id="co-photo-plate" kind="plate" label="Photo of the number plate" done={false} onShot={() => setPlate(plateNo)} text={plateNo} />}</>}
+      {plate && <><div className={step}>4 · Who is driving?</div>
+        {driver ? <div className="text-xs font-bold text-emerald-900">🪪 {driver}</div> : <CameraButton id="co-photo-licence" kind="licence" label="Photo of the driving licence" done={false} onShot={() => setDriver(name)} text={`Name: ${name}`} />}</>}
+      {driver && <button id="co-truck-left" onClick={go} className="w-full min-h-[52px] rounded-xl bg-emerald-600 text-white text-base font-bold cursor-pointer">🚚 Truck left</button>}
     </div>
   );
 }
@@ -459,7 +551,7 @@ export function PartnerStore({ partyId }: { partyId: string }) {
   const setLang = (l: string) => { setLangState(l); saveLang(l); };
   const [open, setOpen] = useState<'' | 'send' | 'receive'>('receive');
   const p = party(partyId);
-  const list = coTrucks(state, partyId).map(({ s }: any) => ({ id: s.id, hash: receiverPath(s, state.settings), from: coFrom(s), plate: s.truckNo, at: s.coSaved.at }));
+  const list = coTrucks(state, partyId).filter(({ s }: any) => !s.byPartner).map(({ s }: any) => ({ id: s.id, hash: receiverPath(s, state.settings), from: coFrom(s), plate: s.truckNo, at: s.coSaved.at }));
   const doneOf = (x: any) => shipmentOf(state, x.id)?.receipt;
   const coming = list.filter((x: any) => !doneOf(x));
   const counted = list.filter((x: any) => doneOf(x));
@@ -474,7 +566,7 @@ export function PartnerStore({ partyId }: { partyId: string }) {
           <button id="co-receive" onClick={() => setOpen('receive')} className={`relative min-h-[96px] rounded-2xl text-lg font-bold cursor-pointer flex flex-col items-center justify-center border-2 ${open === 'receive' ? 'bg-sky-700 text-white border-sky-700' : 'bg-sky-50 text-sky-900 border-sky-200'}`}><span className="text-3xl">📥</span>Receive
             {coming.length > 0 && <span className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-amber-500 text-white text-sm flex items-center justify-center">{coming.length}</span>}</button>
         </div>
-        {open === 'send' && <div id="co-send-note" className="rounded-2xl border-2 border-violet-200 bg-violet-50 p-3 text-sm text-violet-950">📤 {p?.name} sends its own trucks here the same way: photo of the challan, photo of the plate, driver, Start loading → Loading done → Truck left. (Not filled in this demo.)</div>}
+        {open === 'send' && <PartnerSend partyId={partyId} />}
         {open === 'receive' && <div id="co-coming" className="rounded-2xl border-2 border-sky-300 bg-sky-50 p-3 space-y-2">
           <div className="text-base font-bold text-sky-950">🚚 Coming to you · {coming.length}</div>
           {!coming.length && <div className="text-sm text-sky-900">No truck coming now</div>}
@@ -506,34 +598,18 @@ export function SenderReply({ id, token }: { id: string; token: string }) {
   const { state, dispatch } = useStore();
   const [lang, setLangState] = useState(savedLang);
   const setLang = (l: string) => { setLangState(l); saveLang(l); };
-  const [step, setStep] = useState<'lock' | 'code' | 'open'>('lock');
   const [pickNext, setPickNext] = useState(false);
   const [due, setDue] = useState<number | null>(null);
   const s = shipmentOf(state, id);
   const valid = s && s.ask && s.ask.token === token;
   const ds = valid ? diffsOf(state, s.id).filter((d: any) => d.kind !== 'excess') : [];
   const p = valid ? party(s.party) : null;
-  const phone = String((p as any)?.phone || '9845004321').slice(-4);
   const answer = (k: string, dueAt?: number) => dispatch({ type: 'SENDER_REPLY', id: s.id, token, kind: k, dueAt, by: `Owner, ${p?.name}`, actor: p?.name });
   const b = 'w-full min-h-[52px] rounded-xl text-sm font-bold cursor-pointer flex items-center gap-2 px-3';
   return (
     <PhoneFrame title="LoadMatch" sub={s ? loadName(s.id) : id} lang={lang} setLang={setLang}>
-      {!valid ? <Note tone="stop">{t('invalidLink', lang)}</Note> : step !== 'open' && !s.ask.reply ? (
-        // owner to owner only: the link opens after a code sent to the owner's own phone (simulated)
-        <div className="space-y-3">
-          <div className="rounded-2xl border-2 border-slate-300 bg-slate-50 p-4 text-center space-y-2">
-            <div className="text-4xl">🔒</div>
-            <div className="text-base font-bold text-slate-900">For the owner of {p?.name} only</div>
-            <div className="text-xs text-slate-600">{COMPANY.name} is asking about {loadName(s.id)} (your bill {s.ref}). To keep it between owners, we send a code to the owner's phone ••••{phone}.</div>
-          </div>
-          {step === 'lock' && <button id="btn-send-code" onClick={() => setStep('code')} className={`${b} justify-center bg-slate-900 text-white`}>📲 Send code to ••••{phone}</button>}
-          {step === 'code' && <>
-            <div id="code-box" className="flex justify-center gap-2">{['4', '8', '2', '1'].map((x, i) => <span key={i} className="w-11 h-12 rounded-lg border-2 border-slate-400 bg-white flex items-center justify-center text-xl font-mono font-bold">{x}</span>)}</div>
-            <div className="text-[11px] text-slate-500 text-center">Code filled in from the SMS (demo)</div>
-            <button id="btn-open-reply" onClick={() => setStep('open')} className={`${b} justify-center bg-emerald-600 text-white`}>Open</button>
-          </>}
-        </div>
-      ) : (
+      {!valid ? <Note tone="stop">{t('invalidLink', lang)}</Note> : (
+        // the link went only to their owner's WhatsApp; it opens straight to the answer (no code)
         <div className="space-y-3">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
             <div className="font-bold text-slate-900 text-sm">{route(s)} · {loadName(s.id)}</div>

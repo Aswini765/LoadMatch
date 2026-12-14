@@ -1,3 +1,4 @@
+import { dueWhen } from './core.ts';
 import React, { useEffect, useState } from 'react';
 import { Menu, MapPin, Settings2, BookOpen, X } from 'lucide-react';
 import { COMPANY } from './data/seed.ts';
@@ -41,7 +42,8 @@ function SyncChip() {
 function useBadges() {
   const { state } = useStore();
   const now = Date.now();
-  const owner = state.diffs.filter((d: any) => d.status === 'open' || d.status === 'investigating').length + (state.requests || []).filter((r: any) => r.status === 'pending').length;
+  const owner = state.diffs.filter((d: any) => d.status === 'open' || d.status === 'investigating').length + (state.requests || []).filter((r: any) => r.status === 'pending').length
+    + state.diffs.filter((d: any) => d.status === 'waiting' && !d.came && dueWhen(d.decision?.dueAt, now)).length;
   const todo = state.drafts.filter((d: any) => d.status === 'pending' && d.diffId).length;
   const late = state.shipments.filter((s: any) => receiptOverdue(state, s, now)).length;
   const loading = state.shipments.filter((s: any) => !s.sentAt && !s.cancelledAt && !atGate(s.flow)).length;

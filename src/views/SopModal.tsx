@@ -6,7 +6,7 @@ const SOPS: [string, string[]][] = [
     'Staff: one person at each unit. Sends and receives trucks. Never types: taps, photos and voice.',
     'Owner: one card per truck that needs a decision, with one suggested next step.',
     'Accountant: a to-do list of debit notes, credit notes and bills from the owner\'s decisions.',
-    'Customers and suppliers need no app: their owner gets a WhatsApp link, saves the truck to their company, and their store counts it from their own store screen (Send / Receive / Updates, like our staff).',
+    'A customer needs no app at first: their owner gets one WhatsApp link and saves the truck to their company. From then on every truck we send goes straight into their LoadMatch, their store counts it, and their staff can send trucks back to us the same way.',
   ]],
   ['1 · Staff: send a truck', [
     'Tap 📤 Send → choose where (🏭 our unit or 🏪 customer) → 📷 photo of the challan (items and numbers are read from it; fix with − +) → 📷 photo of the number plate → 🧑‍✈️ driver: same as last time with this truck, or 📷 photo of the licence + 🎤 he says his phone number → 📦 Start loading. Then on the truck card: ✅ Loading done → 🚚 Truck left. A truck shows under “Trucks I sent” only after it leaves.',
@@ -24,11 +24,11 @@ const SOPS: [string, string[]][] = [
     '🔔 Updates shows the latest three. Problem with a truck (new truck, came back, accident)? Tap “Problem? Ask owner” on its card.',
   ]],
   ['4 · Owner: one card per truck', [
-    'Difference found → ❓ Ask the sender. Our unit answers in the app. A supplier\'s owner answers from a WhatsApp link that only their owner can open (code to the owner\'s phone), owner to owner.',
+    'Difference found → ❓ Ask the sender. Our unit answers in the app. A supplier\'s owner answers from a WhatsApp link sent to the owner\'s own phone; a customer on LoadMatch answers in their app.',
     'Their answer, with their own date, comes back with ONE suggested step, e.g. “Our unit sends it in the next truck · by Sun 29 Nov”. Other options: plain choices (next truck, transporter pays, supplier pays, we take the loss).',
     'When the truck carrying the owed goods is counted, the card says so: ✓ Accept. The accountant then notes it on the first bill.',
     'Only 3 things show at a time; “Show more” for the rest. Tap any truck (underlined, ›) to read it: truck, driver, each step with its time, items sent and counted, photos.',
-    '📅 Every promise has a date. If nothing comes by then, the card shows Late.',
+    '📅 Every promise has a date. Both owners are reminded the day before and on the day; after it, the card shows Late.',
     'Extra goods and accidents get a suggestion straight away. Anything that costs money goes to the accountant.',
     'Staff requests: Yes or No, with a note. Things with nothing to do are under “Also today”.',
   ]],
