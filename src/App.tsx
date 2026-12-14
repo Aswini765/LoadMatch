@@ -45,8 +45,8 @@ function useBadges() {
   const { state } = useStore();
   const now = clockNow();
   const owner = inboxRows(state, now).rows.length;
-  // same number the accountant sees: every entry still to put in Tally
-  const todo = state.drafts.filter((d: any) => d.status === 'pending').length;
+  // the accountant is counted only for what the owner decided: the grid rows still to enter in Tally
+  const todo = state.diffs.filter((d: any) => d.decision && state.drafts.some((x: any) => x.diffId === d.id && x.status === 'pending')).length;
   const late = state.shipments.filter((s: any) => receiptOverdue(state, s, now)).length;
   const loading = state.shipments.filter((s: any) => !s.sentAt && !s.cancelledAt && !atGate(s.flow)).length;
   const toCount = state.shipments.filter((s: any) => !s.receipt && !s.cancelledAt && countedByUs(s) && (s.flow !== 'transfer' || s.sentAt)).length;

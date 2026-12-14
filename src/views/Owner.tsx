@@ -10,7 +10,7 @@ import { Chain } from './Dispatch.tsx';
 import { PageHeader, Panel, StatusBadge, Note, PhotoStrip, shareWhatsApp, appLink, newToken, type Go } from './ui.tsx';
 import { inr, inr0, inrL, when, duration, dateTime, time } from '../lib/format.ts';
 import { COMPANY } from '../data/seed.ts';
-import { dueWhen, CO_ACTIONS } from '../core.ts';
+import { dueWhen, endOfDay, CO_ACTIONS } from '../core.ts';
 import { LedgerGrid, type LedgerRow } from './Ledger.tsx';
 import { DateChips, dayFrom, dayLabel, Sample } from './sim.tsx';
 import type { Shot } from './sim.tsx';
@@ -696,12 +696,12 @@ function decisionRows(state: any, dispatch: (a: any) => void, now: number): Ledg
     const sent = drafts.find((x: any) => x.status === 'sent');
     const a = d.decision.action;
     const due = d.decision.dueAt;
-    const late = d.status === 'waiting' && due && now > due;
+    const late = d.status === 'waiting' && due && now > endOfDay(due);
     let status = ''; let tone: LedgerRow['tone'] = 'wait';
     if (pending) { tone = 'todo'; status = pending.type === 'match_note' ? '🧾 It came: note it on the first bill' : pending.type === 'claim_note' ? '💰 Transporter paid: enter the money received' : `🧾 Enter now: ${DRAFT_LABEL[pending.type]}${pending.party && party(pending.party) ? ` to ${party(pending.party).name}` : ''}`; }
     else if (d.status === 'waiting' && d.came) status = `📦 Came on ${loadName(d.came.load)}: owner to accept`;
     else if (d.status === 'waiting' && a === 'claim') { tone = late ? 'late' : 'wait'; status = late ? `⏰ Claim late: transporter has not paid` : '🚚 Claim sent: enter it when the transporter pays'; }
-    else if (d.status === 'waiting' && DELIVERS.includes(a)) { tone = late ? 'late' : 'wait'; status = late ? '⏰ Late, nothing came: do not pay this part' : '⏳ Waiting for the truck: do not pay this part yet'; }
+    else if (d.status === 'waiting' && DELIVERS.includes(a)) { tone = late ? 'late' : 'wait'; status = late ? '⏰ Late, nothing came' : '⏳ Waiting for the truck'; }
     else if (d.status === 'waiting') status = '⏳ Waiting';
     else if (d.status === 'investigating') status = '🔍 The owner is checking';
     else { tone = 'done'; status = sent ? '✓ Done' : '✓ Closed: nothing to enter'; }
