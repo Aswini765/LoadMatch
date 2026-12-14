@@ -111,9 +111,54 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 export const receiptOverdue = (state: any, s: any, now = Date.now()) => Boolean(s.sentAt && !s.receipt && !s.cancelledAt && now - s.sentAt > state.settings.receiptHours * HOUR);
 // A promise date as people say it: tomorrow, today, or late (after the day has passed)
-// Only an owner's decision sends work to the accountant: entries tied to a decided difference and not yet
-// entered. Routine stock entries from matched trucks stay out of the accountant's list and badge.
-export const toEnter = (state: any) => state.drafts.filter((x: any) => x.diffId && x.status === 'pending');
+// What the accountant does for an owner decision that has no Tally entry of its own: what to hold or note.
+export const ACC_TODO: Record<string, string> = {
+  unit_sends_rest: 'No entry yet: our unit sends the rest in the next truck',
+  replace: "Hold this part of the supplier's bill until it comes",
+  accept: 'Book it as our loss',
+  keep_extra: "Pay the supplier's bill for the extra",
+  return_extra: 'No entry: the extra goes back to the supplier',
+  send_rest: 'No entry yet: we send the rest in the next truck',
+  send_replacement: 'No entry yet: we send replacements',
+  customer_returns: 'No entry: the customer sends the extra back',
+  jobworker_sends_rest: 'No entry yet: the job worker sends the rest',
+  jobworker_replaces: 'No entry yet: the job worker replaces them',
+  claim: 'Claim from the transporter: enter the money when they pay',
+};
+const FOLLOW_UP = ['match_note', 'claim_note'];
+
+// Everything the owner sends the accountant, one row each: every decision on a truck (all its items
+// together, in every flow), and later the follow-up when a promise is kept or the transporter pays.
+// A row is done once the accountant marks it entered. Routine stock entries from matched trucks stay out.
+export function accountantRows(state: any) {
+  const rows: any[] = [];
+  const byDecision = new Map<string, any[]>();
+  for (const d of state.diffs) {
+    const a = d.decision?.action;
+    if (!a || a === 'investigate') continue;
+    const k = `${d.shipmentId}|${a}`;
+    byDecision.set(k, [...(byDecision.get(k) || []), d]);
+  }
+  for (const [key, ds] of byDecision) {
+    const ids = new Set(ds.map((d: any) => d.id));
+    const drafts = state.drafts.filter((x: any) => ids.has(x.diffId) && !FOLLOW_UP.includes(x.type) && x.status !== 'rejected');
+    rows.push({ key, kind: 'decision', shipmentId: ds[0].shipmentId, action: ds[0].decision.action, diffs: ds, drafts,
+      done: ds.every((d: any) => d.accAt), at: Math.max(...ds.map((d: any) => d.decision.at)) });
+  }
+  const byFollow = new Map<string, any[]>();
+  for (const x of state.drafts) {
+    if (!FOLLOW_UP.includes(x.type) || x.status === 'rejected') continue;
+    const k = `${x.shipmentId}|${x.type}`;
+    byFollow.set(k, [...(byFollow.get(k) || []), x]);
+  }
+  for (const [key, drafts] of byFollow) {
+    const ids = new Set(drafts.map((x: any) => x.diffId));
+    rows.push({ key, kind: 'follow', shipmentId: drafts[0].shipmentId, type: drafts[0].type, diffs: state.diffs.filter((d: any) => ids.has(d.id)), drafts,
+      done: drafts.every((x: any) => x.status === 'sent'), at: Math.max(...drafts.map((x: any) => x.createdAt)) });
+  }
+  return rows;
+}
+export const accountantTodo = (state: any) => accountantRows(state).filter((r: any) => !r.done);
 // a promise "by Tuesday" is late only once Tuesday is over
 export const endOfDay = (t: number) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 export const dueWhen = (dueAt: number | null | undefined, now = clockNow()): '' | 'tomorrow' | 'today' | 'late' => {
@@ -778,6 +823,21 @@ export function reducer(state: any, action: any): any {
         ...state,
         packs: [...(state.packs || []), { id: packId, at, by: actor, ids: [...ids] }],
         drafts: state.drafts.map((x: any) => (ids.has(x.id) ? { ...x, status: 'sent', sentAt: at, packId } : x)),
+      };
+    }
+
+    // The accountant marks one row entered: the decision's items are noted, its Tally entries are done
+    case 'ACC_ENTERED': {
+      const row = accountantRows(state).find((r: any) => r.key === action.key);
+      if (!row || row.done || actor !== 'Accountant') return state;
+      const draftIds = new Set(row.drafts.filter((x: any) => x.status === 'pending').map((x: any) => x.id));
+      const diffIds = new Set(row.kind === 'decision' ? row.diffs.map((d: any) => d.id) : []);
+      const packs = draftIds.size ? [...(state.packs || []), { id: `P-${pad((state.packs || []).length + 1)}`, at, by: actor, ids: [...draftIds] }] : state.packs;
+      const packId = draftIds.size ? packs[packs.length - 1].id : undefined;
+      return {
+        ...state, packs,
+        drafts: state.drafts.map((x: any) => (draftIds.has(x.id) ? { ...x, status: 'sent', sentAt: at, packId } : x)),
+        diffs: state.diffs.map((d: any) => (diffIds.has(d.id) ? { ...d, accAt: at } : d)),
       };
     }
 

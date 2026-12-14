@@ -2,7 +2,7 @@ import { clockNow } from '../lib/clock.ts';
 import React, { useState } from 'react';
 import { MessageCircle, Film, Clock, AlertTriangle, Link2, Printer, FileCode } from 'lucide-react';
 import { OwnerAnswered, KIND_TEXT, FIELD } from './Requests.tsx';
-import { useStore, item, party, route, atGate, shipmentOf, diffsOf, diffOf, shipmentStatus, receiptOverdue, diffOverdue, receiverPath, evidenceText, truckSummary, importOrder, ACTIONS, optionsFor, KIND_LABEL, DRAFT_LABEL, loadName, REPLIES, senderName, senderIsUs, suggestFor, cameLater, toEnter } from '../store.tsx';
+import { useStore, item, party, route, atGate, shipmentOf, diffsOf, diffOf, shipmentStatus, receiptOverdue, diffOverdue, receiverPath, evidenceText, truckSummary, importOrder, ACTIONS, optionsFor, KIND_LABEL, DRAFT_LABEL, loadName, REPLIES, senderName, senderIsUs, suggestFor, cameLater, accountantRows, accountantTodo, ACC_TODO } from '../store.tsx';
 import { reportHtml, printReport, entryAmount } from '../lib/report.ts';
 import { batchXml, download } from '../lib/tally.ts';
 import { tallyDate } from '../lib/format.ts';
@@ -59,7 +59,7 @@ export default function Owner({ go, initialId }: { go: Go; initialId?: string | 
       </div>
 
 
-      <Panel eyebrow="Accountant" title={`${toEnter(state).length} waiting for the accountant`}><div className="text-xs text-slate-600">Debit notes, credit notes and bills from your decisions go to the <b>Accountant</b> screen as a to-do list, with the report and the Tally file.</div></Panel>
+      <Panel eyebrow="Accountant" title={`${accountantTodo(state).length} waiting for the accountant`}><div className="text-xs text-slate-600">Debit notes, credit notes and bills from your decisions go to the <b>Accountant</b> screen as a to-do list, with the report and the Tally file.</div></Panel>
 
       <Panel eyebrow="Last 36 hours" title="Recent trucks" right={recent.length > 3 && <button id="btn-recent-all" onClick={() => setAllRecent(!allRecent)} className="text-[11px] font-bold text-slate-600 underline cursor-pointer">{allRecent ? 'Show less' : `Show all ${recent.length}`}</button>}>
         <div className="grid sm:grid-cols-2 gap-2">
@@ -487,27 +487,33 @@ export function EvidenceView({ id, token }: { id: string; token: string }) {
 
 // The accountant's grid: a row for every decision from the day the owner decides, with what to do now
 
-// One row per entry the owner's decisions sent: still to enter first, then the last ones entered
+// One row per thing the owner sent the accountant (see accountantRows): still to enter first, then the last ones done
 function entryRows(state: any, dispatch: (a: any) => void): LedgerRow[] {
-  const mine = state.drafts.filter((x: any) => x.diffId && (x.status === 'pending' || x.status === 'sent'));
-  const todo = mine.filter((x: any) => x.status === 'pending').sort((a: any, b: any) => b.createdAt - a.createdAt);
-  const done = mine.filter((x: any) => x.status === 'sent').sort((a: any, b: any) => b.sentAt - a.sentAt).slice(0, 20);
-  return [...todo, ...done].map((x: any) => {
-    const d = diffOf(state, x.diffId);
-    const s = shipmentOf(state, x.shipmentId);
-    const line = s.lines.find((l: any) => l.id === d.lineId);
-    const rc = s.receipt?.lines?.[d.lineId];
+  const all = accountantRows(state);
+  const todo = all.filter((r: any) => !r.done).sort((a: any, b: any) => b.at - a.at);
+  const done = all.filter((r: any) => r.done).sort((a: any, b: any) => b.at - a.at).slice(0, 20);
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(', ');
+  return [...todo, ...done].map((r: any) => {
+    const s = shipmentOf(state, r.shipmentId);
+    const ds = r.diffs;
+    const lineIds = [...new Set(ds.map((d: any) => d.lineId))] as string[];
     const reply = s.ask?.reply || s.coAsk?.reply;
-    const a = d.decision?.action;
-    const amt = entryAmount(x);
+    const a = ds[0]?.decision?.action;
+    const amounts = r.drafts.map((x: any) => entryAmount(x)).filter((n: any) => n != null);
+    const amount = amounts.length ? amounts.reduce((x: number, y: number) => x + y, 0) : ds.reduce((x: number, d: any) => x + d.value, 0);
+    const came = ds.find((d: any) => d.came)?.came;
+    const id = r.key.replace(/\|/g, '-');
     return {
-      id: x.id, rowId: `acc-${x.id}`, date: dayMonth(d.decision?.at || x.createdAt), load: loadName(s.id), route: route(s), item: shortItem(d.item),
-      sent: line ? line.qty : '', counted: rc ? `${rc.counted}${rc.damaged ? ` (${rc.damaged} damaged)` : ''}` : '',
-      happened: `${d.qty} ${KIND_LABEL[d.kind].toLowerCase()}${reply ? ` · sender: “${REPLIES[reply.kind].label}”` : ''}`,
-      decision: a ? `${plain(a, s)}${/decided:/.test(d.decision.note || '') ? ` (${d.decision.note.split(' decided:')[0]} decided)` : ''}` : '',
-      entry: `${DRAFT_LABEL[x.type]}${x.party && party(x.party) ? ` · ${party(x.party).name}` : ''}`,
-      by: d.decision?.dueAt ? dayLabel(d.decision.dueAt) : '—', amount: inr0(amt != null ? amt : d.value),
-      done: x.status === 'sent', onDone: () => dispatch({ type: 'SEND_TO_ACCOUNTANT', ids: [x.id], actor: 'Accountant' }), doneId: `done-${x.id}`,
+      id, rowId: `acc-${id}`, date: dayMonth(r.at), load: loadName(s.id), route: route(s),
+      item: uniq(ds.map((d: any) => shortItem(d.item))),
+      sent: lineIds.map((l) => s.lines.find((x: any) => x.id === l)?.qty ?? '').join(', '),
+      counted: lineIds.map((l) => { const rc = s.receipt?.lines?.[l]; return rc ? `${rc.counted}${rc.damaged ? ` (${rc.damaged} damaged)` : ''}` : ''; }).join(', '),
+      happened: r.kind === 'follow' ? (r.type === 'match_note' ? `It came${came ? ` on ${loadName(came.load)}` : ''}` : 'Transporter paid the claim')
+        : `${qtyText(ds)}${reply ? ` · sender: “${REPLIES[reply.kind].label}”` : ''}`,
+      decision: a ? `${plain(a, s)}${/decided:/.test(ds[0].decision.note || '') ? ` (${ds[0].decision.note.split(' decided:')[0]} decided)` : ''}` : '',
+      entry: r.drafts.length ? uniq(r.drafts.map((x: any) => `${DRAFT_LABEL[x.type]}${x.party && party(x.party) ? ` · ${party(x.party).name}` : ''}`)) : ACC_TODO[r.action] || '',
+      by: r.kind === 'decision' && ds[0].decision?.dueAt ? dayLabel(ds[0].decision.dueAt) : '—', amount: inr0(amount),
+      done: r.done, onDone: () => dispatch({ type: 'ACC_ENTERED', key: r.key, actor: 'Accountant' }), doneId: `done-${id}`,
     };
   });
 }
@@ -517,10 +523,11 @@ function entryRows(state: any, dispatch: (a: any) => void): LedgerRow[] {
 export function AccountantPanel() {
   const { state, dispatch } = useStore();
   const now = clockNow();
-  const todo = toEnter(state).sort(importOrder);
+  const open = accountantTodo(state);
+  const todo = open.flatMap((r: any) => r.drafts.filter((x: any) => x.status === 'pending')).sort(importOrder);
   const rows = entryRows(state, dispatch);
   return (
-    <Panel eyebrow="Tally" title={todo.length ? `${todo.length} to enter in Tally` : 'Nothing new to enter'}>
+    <Panel eyebrow="Tally" title={open.length ? `${open.length} to enter in Tally` : 'Nothing new to enter'}>
       <div className="text-xs text-slate-600">Only what the owner decided comes here. Enter each one in Tally, then tap “Mark entered”.</div>
       {todo.length > 0 && <div className="flex flex-wrap gap-2">
         <button id="btn-print-report" onClick={() => printReport(reportHtml(state, todo, `To enter · ${dateTime(now)}`))} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold flex items-center cursor-pointer"><Printer className="w-3.5 h-3.5 mr-1.5" />Report to print</button>

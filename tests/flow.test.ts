@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   OPTIONS, jobworkBalance, jobworkDueAt, jobworkOpen, childrenOf, parentOf, JOBWORK_DAYS,
   reducer, buildInitialState, shipmentOf, packLoad, unpackLoad, packCount, unpackCount, optionsFor, diffsOf, diffOf, shipmentStatus, receiptOverdue, diffOverdue, truckSummary, evidenceText, importOrder,
-  suggestFor, cameLater, senderIsUs, dueWhen, partnerJoined,
+  suggestFor, cameLater, senderIsUs, dueWhen, partnerJoined, accountantRows, accountantTodo,
 } from '../src/core.ts';
 import { voucherXml } from '../src/lib/tally.ts';
 import { taxLines } from '../src/lib/tax.ts';
@@ -664,6 +664,29 @@ test('a customer on LoadMatch is still told on WhatsApp: when the truck leaves a
   assert.ok(!shipmentOf(s, b).coToldAt, 'only the owner tells');
   s = run(s, { type: 'CO_TOLD', id: b, actor: 'Owner' });
   assert.ok(shipmentOf(s, b).coToldAt);
+});
+
+test('accountant: one row per truck decision in every flow; only the accountant marks it entered', () => {
+  let s = buildInitialState();
+  // a decision with no Tally entry of its own (supplier sends it in the next load) still reaches the accountant
+  const rep = accountantRows(s).find((r: any) => r.key === 'TRK-1014|replace');
+  assert.ok(rep && !rep.done && rep.drafts.length === 0);
+  // a truck short on two items and damaged: one decision → one row, not one per item
+  s = run(s, { type: 'CREATE_SHIPMENT', flow: 'inbound', toUnit: 'MYS', party: 'lakshmi', truckNo: 'KA 1', ref: 'SB-1', lines: [{ item: 'BOX-NL', qty: 100 }, { item: 'BOX-RB', qty: 50 }] });
+  const id = lastShip(s).id;
+  s = run(s, { type: 'SEND_TO_RECEIVER', id, token: 'tok123' }, { type: 'SUBMIT_RECEIPT', id, token: 'tok123', by: 'Ravi', lines: { L1: { counted: 98, damaged: 3 }, L2: { counted: 48, damaged: 0 } } });
+  const ds = diffsOf(s, id);
+  assert.ok(ds.length >= 3, 'missing and damaged on two items');
+  for (const d of ds) s = run(s, { type: 'DECIDE', diffId: d.id, action: 'debit_note', confirm: true });
+  const rows = accountantRows(s).filter((r: any) => r.shipmentId === id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].drafts.length, ds.length);
+  const before = accountantTodo(s).length;
+  assert.equal(run(s, { type: 'ACC_ENTERED', key: rows[0].key, actor: 'Owner' }), s, 'only the accountant marks it entered');
+  s = run(s, { type: 'ACC_ENTERED', key: rows[0].key, actor: 'Accountant' });
+  assert.equal(accountantTodo(s).length, before - 1);
+  assert.ok(accountantRows(s).find((r: any) => r.key === rows[0].key).done);
+  assert.ok(draftsFor(s, id).filter((x: any) => x.type === 'debit_note').every((x: any) => x.status === 'sent'));
 });
 
 console.log(`\n${passed} tests passed`);

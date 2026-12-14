@@ -11,7 +11,7 @@ import Accountant from './views/Accountant.tsx';
 import Dispatch from './views/Dispatch.tsx';
 import Receive, { ReceiveTab, CountBack, SenderReply, PartnerApp, coCounts } from './views/Receive.tsx';
 import Owner, { EvidenceView, inboxRows } from './views/Owner.tsx';
-import { useStore, receiptOverdue, countedByUs, atGate, shipmentOf, unpackLoad, toEnter } from './store.tsx';
+import { useStore, receiptOverdue, countedByUs, atGate, shipmentOf, unpackLoad, accountantTodo } from './store.tsx';
 import { PARTIES } from './data/seed.ts';
 import Reports from './views/Reports.tsx';
 import SopModal from './views/SopModal.tsx';
@@ -44,7 +44,7 @@ function useBadges() {
   const { state } = useStore();
   const now = clockNow();
   const owner = inboxRows(state, now).rows.length;
-  const todo = toEnter(state).length;
+  const todo = accountantTodo(state).length;
   const late = state.shipments.filter((s: any) => receiptOverdue(state, s, now)).length;
   const loading = state.shipments.filter((s: any) => !s.sentAt && !s.cancelledAt && !atGate(s.flow)).length;
   const toCount = state.shipments.filter((s: any) => !s.receipt && !s.cancelledAt && countedByUs(s) && (s.flow !== 'transfer' || s.sentAt)).length;

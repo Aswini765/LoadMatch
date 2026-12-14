@@ -139,7 +139,7 @@ with sync_playwright() as pw:
     ok('N4 On the promised day their owner is reminded', 'Today is the promised date' in txt('#co-own-TRK-'+RB), txt('#co-own-TRK-'+RB)[:160])
     c('#btn-bell'); ok('N5 Their bell: the WhatsApp reminder for today', 'Today is the promised date' in txt('#bell-list'), txt('#bell-list')[:200]); c('#btn-bell')
     owner(); ok('N6 Our owner: Due today', 'Due today' in txt() or 'Today is the promised date' in txt(), '')
-    home(); who('accountant'); ok('N7 Our accountant: a promise still waiting adds nothing to enter', 'Waiting' not in txt('#acc-grid') and 'Mark entered' in txt('#acc-grid'), txt('#acc-grid')[:200])
+    home(); who('accountant'); ok('N7 Our accountant: a next-truck decision reaches the accountant too', ('No entry yet' in txt('#acc-grid') or 'Hold this part' in txt('#acc-grid')) and 'Mark entered' in txt('#acc-grid'), txt('#acc-grid')[:200])
     owner(); c('#btn-open-settings'); c('#btn-clock-reset'); W(1500); ok('N8 Back to today', not has('#clock-chip'))
     owner(); W(400); bn=re.sub(r'\D','',txt('#role-btn-owner')); ln=re.match(r'(\d+)', txt('#latest-from-staff .text-lg') or '')
     ok('B1 Owner badge = the number on the owner list', ln is not None and bn==ln.group(1), f"badge {bn} · list {txt('#latest-from-staff .text-lg')}")

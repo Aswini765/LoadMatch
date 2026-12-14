@@ -336,7 +336,7 @@ export function coTrucks(state: any, partyId: string) {
       // same rule as our owner: a promise counts only when its day is here or gone
       const due = remind.some((d: any) => ['today', 'late'].includes(dueWhen(d.decision?.dueAt, now)));
       const needsOwner = asked || due || (!s.byPartner && (Boolean(s.receipt && open.length && !s.coDecision && (!s.coAsk || s.coAsk.reply)) || came.length > 0));
-      const todo = Boolean(s.coDecision && ['pay_less', 'accept'].includes(s.coDecision.action) && !s.coDecision.doneAt);
+      const todo = Boolean(s.coDecision && !s.coDecision.doneAt);
       return { s, ds, open, owed, came, remind, asked, needsOwner, todo, at: remind.length ? now : s.ask?.at || s.coAsk?.reply?.at || s.receipt?.at || s.sentAt || s.coSaved.at };
     }).sort((x: any, y: any) => y.at - x.at);
 }
@@ -484,15 +484,15 @@ function CoPromiseCard({ s, remind, asked, partyId, onOpen }: { s: any; remind: 
   );
 }
 
-// Their Accountant: the same grid as ours. Only their owner's decisions that need an entry come here:
-// paying less (a debit note to us) or taking the loss. One row per truck; Mark entered, then Done.
+// Their Accountant: the same grid as ours. Every decision their owner makes about a truck comes here,
+// one row per truck: pay less (debit note), take the loss, or hold the bill until the next truck. Mark entered, then Done.
 function PartnerAccountant({ partyId }: { partyId: string }) {
   const { state, dispatch } = useStore();
   const me = party(partyId)?.name;
   const rows: LedgerRow[] = [];
   for (const { s, ds } of coTrucks(state, partyId)) {
     const c = s.coDecision;
-    if (s.byPartner || !c || !['pay_less', 'accept'].includes(c.action)) continue;
+    if (s.byPartner || !c) continue;
     const bad = ds.filter((d: any) => d.kind !== 'excess');
     if (!bad.length) continue;
     const reply = s.coAsk?.reply;
@@ -501,8 +501,8 @@ function PartnerAccountant({ partyId }: { partyId: string }) {
       item: bad.map((d: any) => item(d.item)?.name.split(',')[0] || d.item).join(', '),
       sent: bad.map((d: any) => lineOf(d)?.qty ?? '').join(', '), counted: bad.map((d: any) => s.receipt?.lines?.[d.lineId]?.counted ?? '').join(', '),
       happened: `${coWhat(bad)}${reply ? ` · ${COMPANY.name}: “${REPLIES[reply.kind].label}”` : ''}`,
-      decision: CO_ACTIONS[c.action], entry: c.action === 'pay_less' ? `Debit note to ${COMPANY.name}` : 'Write off (we take the loss)',
-      by: '—', amount: inrL(bad.reduce((a: number, d: any) => a + d.value, 0)),
+      decision: CO_ACTIONS[c.action], entry: c.action === 'pay_less' ? `Debit note to ${COMPANY.name}` : c.action === 'accept' ? 'Write off (we take the loss)' : `Hold this part of ${COMPANY.name}'s bill until it comes`,
+      by: c.dueAt ? dayLabel(c.dueAt) : '—', amount: inrL(bad.reduce((a: number, d: any) => a + d.value, 0)),
       done: Boolean(c.doneAt), onDone: () => dispatch({ type: 'CO_DONE', id: s.id, actor: 'Accountant' }), doneId: `co-acc-done-${s.id}` });
   }
   const todo = rows.filter((r) => !r.done).length;

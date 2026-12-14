@@ -3,7 +3,7 @@
 // and a banner drops in when a new one arrives. In production these go out through the WhatsApp Business API.
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
-import { useStore, party, route, loadName, REPLIES, senderName, senderIsUs, diffsOf, CO_ACTIONS, DRAFT_LABEL, toEnter } from '../store.tsx';
+import { useStore, party, route, loadName, REPLIES, senderName, senderIsUs, diffsOf, CO_ACTIONS, accountantTodo } from '../store.tsx';
 import { endOfDay } from '../core.ts';
 import { coTrucks } from './Receive.tsx';
 import { COMPANY, ITEMS } from '../data/seed.ts';
@@ -53,7 +53,7 @@ export function notesFor(state: any, role: string, partner: string): Note[] {
       }
     }
     if (role === 'owner') for (const r of state.requests || []) if (r.status === 'pending') n.push({ key: `req-${r.id || r.at}`, at: r.at, icon: '🙋', text: `${String(r.by).replace(' (staff)', '')} asks you something.`, via: 'App' });
-    if (role === 'accountant') for (const d of toEnter(state)) n.push({ key: `dr-${d.id}`, at: d.createdAt, icon: '🧾', text: `New to enter: ${DRAFT_LABEL[d.type]}${d.party && party(d.party) ? ` · ${party(d.party).name}` : ''}.`, via: 'App' });
+    if (role === 'accountant') for (const r of accountantTodo(state)) n.push({ key: `acc-${r.key}`, at: r.at, icon: '🧾', text: `New from the owner: ${loadName(r.shipmentId)}${r.kind === 'follow' ? (r.type === 'match_note' ? ' · it came' : ' · transporter paid') : ''}. Enter it in Tally.`, via: 'App' });
   } else {
     for (const { s, ds, owed, came } of coTrucks(state, partner)) {
       if (role === 'staff' && !s.byPartner && s.sentAt && !s.receipt) n.push({ key: `on-${s.id}`, at: s.sentAt, icon: '🚚', text: `${loadName(s.id)} from ${COMPANY.name} is on the way (truck ${s.truckNo}).`, via: 'App' });
@@ -64,7 +64,7 @@ export function notesFor(state: any, role: string, partner: string): Note[] {
         for (const d of came) n.push({ key: `came-${d.id}`, at: d.came.at, icon: '📦', text: `${COMPANY.name} sent the ${d.qty} ${name(d.item)} in ${loadName(d.came.load)}.`, via: 'App' });
         for (const d of owed.filter((x: any) => !x.came && x.decision?.dueAt)) n.push(...reminders(`pr-${d.id}`, d.decision.dueAt, s.byPartner ? 'you' : COMPANY.name, `${d.qty} ${name(d.item)} (${loadName(s.id)})${s.byPartner ? ` to ${COMPANY.name}` : ''}`, now));
       }
-      if (role === 'accountant' && s.coDecision && ['pay_less', 'accept'].includes(s.coDecision.action)) n.push({ key: `acc-${s.id}`, at: s.coDecision.at, icon: '🧾', text: `New to enter: ${s.coDecision.action === 'pay_less' ? `debit note to ${COMPANY.name}` : 'write off'} (${loadName(s.id)}).`, via: 'App' });
+      if (role === 'accountant' && s.coDecision && !s.coDecision.doneAt) n.push({ key: `acc-${s.id}`, at: s.coDecision.at, icon: '🧾', text: `New from your owner: ${s.coDecision.action === 'pay_less' ? `debit note to ${COMPANY.name}` : s.coDecision.action === 'accept' ? 'write off' : `hold that part of ${COMPANY.name}'s bill`} (${loadName(s.id)}).`, via: 'App' });
     }
   }
   return n.filter((x) => x.at <= now).sort((a, b) => b.at - a.at).slice(0, 20);
