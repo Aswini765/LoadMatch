@@ -273,7 +273,6 @@ function TruckDetail({ lang, id, onBack }: { lang: string; id: string; onBack: (
   const [point, setPoint] = useState(LOADING_POINTS[0]);
   const [copied, setCopied] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [reason, setReason] = useState('');
   if (!s) return <Note>…</Note>;
   const st = shipmentStatus(state, s);
   const now = Date.now();

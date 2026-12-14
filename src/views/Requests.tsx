@@ -2,9 +2,8 @@
 // Covers: new truck / driver / e-way bill, truck came back, accident on the way.
 import { me } from '../lib/who.ts';
 import React, { useState } from 'react';
-import { AlertTriangle, Clock, Check, X, Truck, Siren, Undo2, Send } from 'lucide-react';
-import { useStore, loadName, route, receiverPath } from '../store.tsx';
-import { newToken } from './ui.tsx';
+import { Clock, Truck, Siren, Undo2, Send } from 'lucide-react';
+import { useStore, loadName, receiverPath } from '../store.tsx';
 import { when } from '../lib/format.ts';
 
 const L: Record<string, Record<string, string>> = {
@@ -103,71 +102,6 @@ export function OwnerAnswered() {
   const decided = (state.requests || []).filter((r: any) => r.status !== 'pending').sort((a: any, b: any) => b.decidedAt - a.decidedAt).slice(0, 3);
   if (!decided.length) return null;
   return <div id="owner-requests" className="bg-white border border-slate-200 rounded-xl p-3 text-xs"><Decided list={decided} now={Date.now()} /></div>;
-}
-
-export function OwnerRequests({ go }: { go?: (v: string, o?: any) => void } = {}) {
-  const { state, dispatch } = useStore();
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const pending = (state.requests || []).filter((r: any) => r.status === 'pending').sort((a: any, b: any) => b.at - a.at); // newest first
-  const decided = (state.requests || []).filter((r: any) => r.status !== 'pending').sort((a: any, b: any) => b.decidedAt - a.decidedAt).slice(0, 3);
-  const now = Date.now();
-  if (!pending.length) return (
-    <div id="owner-requests" className="bg-white border border-slate-200 rounded-xl p-4 space-y-2 text-xs">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Staff requests · none waiting</div>
-      <Decided list={decided} now={now} />
-    </div>
-  );
-  return (
-    <div id="owner-requests" className="bg-white border-2 border-amber-300 rounded-xl p-4 space-y-3">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Staff are asking you · {pending.length}</div>
-      {pending.map((r: any) => {
-        if (r.kind === 'add' && r.what === 'delivery') return (
-          <div key={r.id} id={`req-${r.id}`} className="rounded-xl border border-sky-200 bg-sky-50 p-3 space-y-2 text-xs">
-            <div className="flex items-start justify-between gap-2"><div className="font-bold text-slate-900">🚛 Truck came that is not in the list: “{r.name}”</div><span className="text-[10px] text-slate-500 shrink-0">{r.by}, {when(r.at, now)}</span></div>
-            <div className="text-slate-600">Add it as an expected delivery (supplier, items from their bill, which unit). The store then counts it.</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button id={`req-add-delivery-${r.id}`} onClick={() => { dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: true, note: 'Added; please count it.', actor: 'Owner' }); go?.('dispatch', { id: 'new:inbound' }); }} className="py-2.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer">+ Add delivery</button>
-              <button id={`req-no-${r.id}`} onClick={() => dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: false, note: 'Do not unload. Not ordered.', actor: 'Owner' })} className="py-2.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer">Not ours, send back</button>
-            </div>
-          </div>
-        );
-        if (r.kind === 'add') return (
-          <div key={r.id} id={`req-${r.id}`} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-xs">
-            <div className="flex items-start justify-between gap-2"><div className="font-bold text-slate-900">Add a new {r.what === 'item' ? 'item' : r.partyKind}: “{r.name}”</div><span className="text-[10px] text-slate-500 shrink-0">{r.by}, {when(r.at, now)}</span></div>
-            <div className="text-slate-600">Not in the list when making a truck list. Yes adds it now; staff can pick it straight away. You can fill GST no. and rate later in Setup.</div>
-            <div className="grid grid-cols-2 gap-2">
-              <button id={`req-no-${r.id}`} onClick={() => dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: false, actor: 'Owner' })} className="py-2.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer"><X className="w-3.5 h-3.5 inline mr-1" />No</button>
-              <button id={`req-yes-${r.id}`} onClick={() => dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: true, actor: 'Owner' })} className="py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"><Check className="w-3.5 h-3.5 inline mr-1" />Yes, add it</button>
-            </div>
-          </div>
-        );
-        const s = state.shipments.find((x: any) => x.id === r.shipmentId);
-        const changes = Object.entries(r.details || {}).filter(([, v]) => String(v || '').trim());
-        return (
-          <div key={r.id} id={`req-${r.id}`} className={`rounded-xl border p-3 space-y-2 text-xs ${r.kind === 'accident' ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="font-bold text-slate-900">{r.kind === 'accident' && <Siren className="w-4 h-4 inline mr-1 text-rose-700" />}{KIND_TEXT[r.kind]} · {loadName(r.shipmentId)}</div>
-                <div className="text-slate-600">{s ? `${route(s)} · Truck ${s.truckNo}` : ''}</div>
-              </div>
-              <span className="text-[10px] text-slate-500 shrink-0">{r.by}, {when(r.at, now)}</span>
-            </div>
-            <div className="text-slate-800">“{r.note}”{r.place ? ` · near ${r.place}` : ''}</div>
-            {r.kind === 'accident' && <div className="font-semibold text-rose-900">{r.outcome === 'moved' ? 'Good pieces moved to another truck; the receiver counts what arrives.' : 'Goods collected and coming back; we count them here. The old receiver link will stop working.'}</div>}
-            {changes.length > 0 && <div className="space-y-0.5">{changes.map(([k, v]) => <div key={k}>{FIELD[k]}: <span className="line-through text-slate-400">{s?.[k] || '—'}</span> → <b>{String(v)}</b></div>)}</div>}
-            {r.kind === 'came_back' && <div className="text-slate-700">The load will be closed, the receiver link will stop, and the stock goes back.</div>}
-            <input value={notes[r.id] || ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} placeholder="Note to staff (optional)" className={inp} />
-            <div className="grid grid-cols-2 gap-2">
-              <button id={`req-no-${r.id}`} onClick={() => dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: false, note: notes[r.id] || '', actor: 'Owner' })} className="py-2.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer"><X className="w-3.5 h-3.5 inline mr-1" />No</button>
-              <button id={`req-yes-${r.id}`} onClick={() => dispatch({ type: 'DECIDE_REQUEST', reqId: r.id, approve: true, note: notes[r.id] || '', token: newToken(), actor: 'Owner' })} className="py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"><Check className="w-3.5 h-3.5 inline mr-1" />Yes, approve</button>
-            </div>
-          </div>
-        );
-      })}
-      <div className="text-[10px] text-slate-500"><AlertTriangle className="w-3 h-3 inline mr-1" />Nothing changes until you say yes. Every request and answer stays in the load's history.</div>
-      <Decided list={decided} now={now} />
-    </div>
-  );
 }
 
 // What the owner already answered (staff see the same answers on their Staff screen)

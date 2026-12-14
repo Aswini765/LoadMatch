@@ -97,26 +97,6 @@ export function parseCount(text: string): { counted: number | null; damaged: num
   return { counted: rest.length ? rest[0].value : null, damaged: dmg ? dmg.value : null };
 }
 
-// ---------- commands ----------
-const has = (s: string, re: RegExp) => re.test(s);
-const NEG = /not here|nahi|nahin|नहीं|ನಹಿ|ಇಲ್ಲ|illa|లేదు|ledu|missing/;
-
-export type VoiceParse = { qty: number | null; reason: string | null; found: boolean; notHere: boolean; send: boolean; owner: boolean; text: string };
-
-export function parseVoice(text: string): VoiceParse {
-  const s = text.toLowerCase();
-  let reason: string | null = null;
-  if (has(s, /damag|broken|खराब|टूट|ಹಾಳ|పాడై|విరిగ|kharab|haala/)) reason = 'damaged';
-  else if (has(s, /wrong|गलत|ತಪ್ಪು|galat|tappu/)) reason = 'wrong_item';
-  else if (has(s, /fewer|less|short|not found|not on|missing|कम|नहीं मिला|नहीं है|ಕಡಿಮೆ|ಸಿಗಲಿಲ್ಲ|ಇಲ್ಲ|kam|kadime|nahi mila|sigalilla/)) reason = 'not_found';
-  const notHere = has(s, NEG);
-  const found = !notHere && has(s, /found|here|got|yes|mila|मिला|मिले|मिल गया|हाँ|हां|ಸಿಕ್ಕ|ಇದೆ|ಹೌದು|sikkide|haan/);
-  return {
-    qty: findNumber(s), reason, found, notHere, text,
-    send: has(s, /send|submit|report|save|भेज|सेव|ಕಳುಹಿಸ|ಉಳಿಸ|పంపు|సేవ్|bhej|kalisi|pampu/),
-    owner: has(s, /owner|boss|malik|मालिक|सेठ|ಮಾಲೀಕ|maalika/),
-  };
-}
 
 // ---------- recognition ----------
 const ERRORS: Record<string, string> = {

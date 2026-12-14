@@ -75,17 +75,6 @@ export const DRAFT_LABEL: Record<string, string> = {
   claim_note: 'Claim received from the transporter',
 };
 
-export const DRAFT_PLAIN: Record<string, string> = {
-  stock_journal: 'Stock moved',
-  branch_invoice: 'Bill to our other unit',
-  receipt_note: 'Goods received',
-  debit_note: 'Supplier to be paid less',
-  credit_note: 'Customer to be charged less',
-  sales_invoice: 'Extra charged to the customer',
-  match_note: 'Late goods came: note it on the first bill',
-  claim_note: 'Transporter paid the claim: enter the money received',
-};
-
 export const item = (code: string) => ITEMS[code];
 export const party = (id: string) => PARTIES[id];
 export const unit = (id: string) => UNITS[id];
@@ -122,6 +111,9 @@ export const STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 export const receiptOverdue = (state: any, s: any, now = Date.now()) => Boolean(s.sentAt && !s.receipt && !s.cancelledAt && now - s.sentAt > state.settings.receiptHours * HOUR);
 // A promise date as people say it: tomorrow, today, or late (after the day has passed)
+// Only an owner's decision sends work to the accountant: entries tied to a decided difference and not yet
+// entered. Routine stock entries from matched trucks stay out of the accountant's list and badge.
+export const toEnter = (state: any) => state.drafts.filter((x: any) => x.diffId && x.status === 'pending');
 // a promise "by Tuesday" is late only once Tuesday is over
 export const endOfDay = (t: number) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 export const dueWhen = (dueAt: number | null | undefined, now = clockNow()): '' | 'tomorrow' | 'today' | 'late' => {
@@ -183,7 +175,6 @@ export function unpackCount(payload: string) {
 }
 export const receiverPath = (s: any, settings?: any) => `#/r/${s.id}/${s.token}/${packLoad(s, settings)}`;
 export const countBackPath = (s: any, r: any) => `#/c/${s.id}/${s.token}/${packCount(r)}`;
-export const evidencePath = (d: any) => `#/e/${d.id}/${d.evidenceToken}`;
 
 // One WhatsApp-ready summary per truck for the owner
 export function truckSummary(state: any, s: any) {
@@ -225,8 +216,6 @@ export const jobworkerGodown = (partyId: string) => `At job worker: ${PARTIES[pa
 export const unitTax = (state: any, unitId: string) => state.settings.units?.[unitId] || { gstin: COMPANY.gstin, state: COMPANY.state };
 // Two units are one registration unless the owner gave them different GSTINs (used to suggest the paperwork)
 export const sameGstin = (state: any, a: string, b: string) => unitTax(state, a).gstin === unitTax(state, b).gstin;
-// A unit as the "party" on a branch transfer voucher
-export const isInvoiced = (s: any) => s.flow !== 'transfer' || s.billing === 'invoice';
 const branchParty = (state: any, unitId: string) => ({ name: `Branch: ${UNITS[unitId].name.split(' (')[0]}`, gstin: unitTax(state, unitId).gstin, state: unitTax(state, unitId).state });
 
 function addDraft(state: any, d: any) {

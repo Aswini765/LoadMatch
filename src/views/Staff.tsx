@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useStore, route, diffsOf, countedByUs, atGate, receiverPath, loadName, item, party, REPLIES, senderIsUs } from '../store.tsx';
+import { useStore, route, diffsOf, countedByUs, atGate, receiverPath, loadName, item, REPLIES, senderIsUs } from '../store.tsx';
 import { UNITS, PARTIES } from '../data/seed.ts';
 import { getUnit, setUnit, setMeName, me } from '../lib/who.ts';
 import { PhoneFrame, savedLang, saveLang, newToken } from './ui.tsx';
@@ -377,7 +377,6 @@ function SendTruck({ unit, w, onSent }: { unit: string; w: (k: string) => string
   const pick = (x: string) => { setTo(x); setLines(null); setRef(''); setOwedOn({}); };
   const useOwed = owed.filter((d: any) => owedOn[d.id] !== false);
   const allLines = lines ? useOwed.reduce((acc: any[], d: any) => { const i = acc.findIndex((x) => x.item === d.item); return i >= 0 ? acc.map((x, j) => (j === i ? { ...x, qty: x.qty + d.qty } : x)) : [...acc, { item: d.item, qty: d.qty }]; }, lines) : null;
-  const ready = allLines && allLines.every((x) => x.qty > 0) && plate && driver && !reading;
   const leave = () => {
     const id = `TRK-${1000 + n}`;
     const who = me();

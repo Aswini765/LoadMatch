@@ -6,8 +6,8 @@ import { PageHeader } from './ui.tsx';
 export default function Accountant() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      <PageHeader title="Accountant" sub="The owner decides what happened; you do the paperwork. Tick each item when it is done in Tally, or send the whole file." />
-      <AccountantPanel mode="accountant" />
+      <PageHeader title="Accountant" sub="The owner decides what happened; you enter it in Tally and tap “Mark entered”." />
+      <AccountantPanel />
     </div>
   );
 }

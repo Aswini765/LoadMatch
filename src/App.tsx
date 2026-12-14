@@ -1,6 +1,5 @@
 import { clockNow, clockOffset } from './lib/clock.ts';
 import { NotifyBell } from './views/Notify.tsx';
-import { dueWhen } from './core.ts';
 import React, { useEffect, useState } from 'react';
 import { Menu, MapPin, Settings2, BookOpen, X } from 'lucide-react';
 import { COMPANY } from './data/seed.ts';
@@ -12,7 +11,7 @@ import Accountant from './views/Accountant.tsx';
 import Dispatch from './views/Dispatch.tsx';
 import Receive, { ReceiveTab, CountBack, SenderReply, PartnerApp, coCounts } from './views/Receive.tsx';
 import Owner, { EvidenceView, inboxRows } from './views/Owner.tsx';
-import { useStore, receiptOverdue, countedByUs, atGate, shipmentOf, unpackLoad } from './store.tsx';
+import { useStore, receiptOverdue, countedByUs, atGate, shipmentOf, unpackLoad, toEnter } from './store.tsx';
 import { PARTIES } from './data/seed.ts';
 import Reports from './views/Reports.tsx';
 import SopModal from './views/SopModal.tsx';
@@ -45,8 +44,7 @@ function useBadges() {
   const { state } = useStore();
   const now = clockNow();
   const owner = inboxRows(state, now).rows.length;
-  // the accountant is counted only for what the owner decided: the grid rows still to enter in Tally
-  const todo = state.diffs.filter((d: any) => d.decision && state.drafts.some((x: any) => x.diffId === d.id && x.status === 'pending')).length;
+  const todo = toEnter(state).length;
   const late = state.shipments.filter((s: any) => receiptOverdue(state, s, now)).length;
   const loading = state.shipments.filter((s: any) => !s.sentAt && !s.cancelledAt && !atGate(s.flow)).length;
   const toCount = state.shipments.filter((s: any) => !s.receipt && !s.cancelledAt && countedByUs(s) && (s.flow !== 'transfer' || s.sentAt)).length;

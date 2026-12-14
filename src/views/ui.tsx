@@ -26,15 +26,6 @@ export function Panel({ eyebrow, title, right, children, className = '' }: { eye
   );
 }
 
-export function Field({ label, children }: { label: string; children?: React.ReactNode }) {
-  return (
-    <div>
-      <span className="text-slate-400 block text-[11px]">{label}</span>
-      <span className="font-semibold text-slate-900">{children}</span>
-    </div>
-  );
-}
-
 export function PageHeader({ title, sub, right }: { title: string; sub: string; right?: React.ReactNode }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-4">
@@ -43,22 +34,6 @@ export function PageHeader({ title, sub, right }: { title: string; sub: string; 
         <p className="text-xs text-slate-500 mt-0.5">{sub}</p>
       </div>
       {right}
-    </div>
-  );
-}
-
-export function AuditTrail({ audit }: { audit: any[] }) {
-  return (
-    <div className="space-y-1.5 text-[11px] font-mono">
-      {audit.map((a, i) => (
-        <div key={i} className="p-1.5 rounded bg-slate-50 border border-slate-100 text-slate-600 space-y-0.5">
-          <div className="flex justify-between font-bold text-slate-800">
-            <span>{a.type}</span>
-            <span className="text-[10px] text-slate-400">{new Date(a.at).toLocaleTimeString('en-IN', { hour12: false })}</span>
-          </div>
-          <div className="text-[10px] text-slate-500"><span className="font-semibold text-slate-600">{a.actor}:</span> {a.detail}</div>
-        </div>
-      ))}
     </div>
   );
 }

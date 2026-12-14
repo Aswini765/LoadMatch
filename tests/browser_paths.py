@@ -127,8 +127,9 @@ with sync_playwright() as pw:
     c(f'#co-sreply-TRK-{RB}-send_next'); c(f'#co-sdue-TRK-{RB}-1'); c(f'#co-sreply-send-TRK-{RB}'); W(300)
     owner(); ok('H4.5 Our owner sees their answer and one suggested step', has('#apply-TRK-'+RB), txt('#apply-TRK-'+RB) if has('#apply-TRK-'+RB) else txt()[:200])
     c('#apply-TRK-'+RB); W(300)
-    p.goto(BASE+'#/co/deccan/owner'); W(600); ok('H4.6 Their owner is reminded: tomorrow they promised it', 'Tomorrow' in txt('#co-own-TRK-'+RB), txt('#co-own-TRK-'+RB)[:160])
-    owner(); ok('H4.7 Our owner: promise due tomorrow shows at the top', 'Due tomorrow' in txt() , '')
+    p.goto(BASE+'#/co/deccan/owner'); W(600); c('#co-btn-waiting'); ok('H4.6 Their owner is reminded: tomorrow they promised it', 'Tomorrow' in txt('#co-own-TRK-'+RB), txt('#co-own-TRK-'+RB)[:160])
+    owner(); ok('H4.7a Promise not due yet: under Waiting for others, not counted', has('#btn-waiting') and not has('#promise-'+p.eval_on_selector('#btn-waiting','e=>""')) , txt('#btn-waiting'))
+    c('#btn-waiting'); ok('H4.7 Our owner: promise due tomorrow is in Waiting for others', 'Due tomorrow' in txt('#waiting-list'), txt('#waiting-list')[:120])
     # ---------- notifications and the demo clock ----------
     owner(); ok('N1 Owner has a bell with new notifications', has('#btn-bell'))
     c('#btn-bell'); ok('N2 Bell lists what the owner would get', 'counted' in txt('#bell-list').lower() and 'WhatsApp' in txt('#bell-list') or 'In the app' in txt('#bell-list'), txt('#bell-list')[:200]); c('#btn-bell')
@@ -138,7 +139,7 @@ with sync_playwright() as pw:
     ok('N4 On the promised day their owner is reminded', 'Today is the promised date' in txt('#co-own-TRK-'+RB), txt('#co-own-TRK-'+RB)[:160])
     c('#btn-bell'); ok('N5 Their bell: the WhatsApp reminder for today', 'Today is the promised date' in txt('#bell-list'), txt('#bell-list')[:200]); c('#btn-bell')
     owner(); ok('N6 Our owner: Due today', 'Due today' in txt() or 'Today is the promised date' in txt(), '')
-    home(); who('accountant'); ok('N7 Our accountant: waiting for the truck', 'Waiting for the truck' in txt('#acc-grid') or 'do not pay' in txt('#acc-grid') or 'Late' in txt('#acc-grid'), txt('#acc-grid')[:200])
+    home(); who('accountant'); ok('N7 Our accountant: a promise still waiting adds nothing to enter', 'Waiting' not in txt('#acc-grid') and 'Mark entered' in txt('#acc-grid'), txt('#acc-grid')[:200])
     owner(); c('#btn-open-settings'); c('#btn-clock-reset'); W(1500); ok('N8 Back to today', not has('#clock-chip'))
     owner(); W(400); bn=re.sub(r'\D','',txt('#role-btn-owner')); ln=re.match(r'(\d+)', txt('#latest-from-staff .text-lg') or '')
     ok('B1 Owner badge = the number on the owner list', ln is not None and bn==ln.group(1), f"badge {bn} · list {txt('#latest-from-staff .text-lg')}")
@@ -146,17 +147,22 @@ with sync_playwright() as pw:
     ok('B2 Accountant badge = owner decisions still to enter in the grid', ab==str(nd), f'badge {ab} · grid rows to do {nd}')
     # ---------- "We loaded it all": photo check; transporter claim ----------
     P=send('MYS','BLR'); open_count(P,'BLR'); c('#btn-something-wrong'); c('#r-missing-L1-plus'); c('#r-missing-L1-plus'); c('#btn-submit-count'); W(500)
-    owner(); c('#ask-TRK-'+P); home(); who('staff'); unit('MYS'); c(f'#reply-TRK-{P}-sent_full')
+    owner(); b0=int(re.sub(r'\D','',txt('#role-btn-owner')) or 0); nolink('#ask-TRK-'+P); b1=int(re.sub(r'\D','',txt('#role-btn-owner')) or 0)
+    ok('B3 Owner count goes down after the owner asks (now waiting for the sender)', b1==b0-1 and has('#btn-waiting'), f'{b0} → {b1}')
+    home(); who('staff'); unit('MYS'); c(f'#reply-TRK-{P}-sent_full')
+    owner(); b2=int(re.sub(r'\D','',txt('#role-btn-owner')) or 0); ok('B4 The sender answered: it needs the owner again (count back up)', b2==b1+1, f'{b1} → {b2}')
     owner(); ok('P1 "We loaded it all" → photo check with two clear choices', has('#photo-check-TRK-'+P) and has('#count-right-TRK-'+P) and has('#recount-TRK-'+P), txt('#own-truck-TRK-'+P)[:200])
     c('#recount-TRK-'+P); open_count(P,'BLR'); ok('P2 Count again: their store counts the truck again', has('#btn-all-came') or has('#btn-something-wrong'))
     c('#btn-something-wrong'); c('#r-missing-L1-plus'); c('#btn-submit-count'); W(500)
     owner(); ok('P3 Still short after the recount: photo check again', has('#count-right-TRK-'+P), '')
     c('#count-right-TRK-'+P); W(300)
+    ok('P3b Claim decided: it moves to Waiting for others (the transporter must pay)', has('#btn-waiting') and not has('#count-right-TRK-'+P))
+    c('#btn-waiting')
     D2=[x for x in p.eval_on_selector_all('[id^=claim-pack-]','a=>a.map(x=>x.id)')]
     ok('P4 Our count is right → transporter claim, with a claim pack for WhatsApp', len(D2)>0, D2)
     dd=D2[0].replace('claim-pack-','')
     pack=p.eval_on_selector('#'+D2[0],'e=>decodeURIComponent(e.href)'); ok('P5 Claim pack has truck, driver, challan, sent and counted', all(w in pack for w in ['Truck','Challan','Sent','counted']), pack[-200:])
-    c('#settle-'+dd); home(); who('accountant'); ok('P6 Accountant: transporter paid, enter the money received', 'Transporter paid' in txt('#acc-grid'), '')
+    c('#settle-'+dd); home(); who('accountant'); ok('P6 Accountant: transporter paid, enter the money received', 'Claim received' in txt('#acc-grid'), txt('#acc-grid')[:200])
     # ---------- MISSING, own units: ask → reply with date → accept → next truck carries it → accept → accountant ----------
     S=send('MYS','BLR'); open_count(S,'BLR'); c('#btn-something-wrong')
     c('#r-missing-L2-plus'); c('#r-missing-L2-plus'); c('#r-missing-L2-plus'); c('#btn-submit-count'); W(500)
@@ -169,6 +175,7 @@ with sync_playwright() as pw:
     import datetime
     a=txt('#apply-TRK-'+S); ok('S2.3 Suggested step uses that date', 'next truck' in a.lower() and r.split('by ')[-1].rstrip('”').strip()[:6] in a, a)
     c('#apply-TRK-'+S)
+    ok('S2.3b Decided: the promise waits under Waiting for others', has('#btn-waiting')); c('#btn-waiting')
     D=p.eval_on_selector_all('[id^=promise-]','a=>a.map(x=>x.id)')
     ok('S2.4 Promise card: sender will mark the truck', any('marks the truck' in txt('#agent-'+d.replace('promise-','')) for d in D))
     S2=None
@@ -176,7 +183,7 @@ with sync_playwright() as pw:
     ow=p.eval_on_selector_all('[id^=owed-]','a=>a.map(x=>x.innerText)')
     ok('S3.1 Mysuru send screen offers "Add what we owe" (ticked)', any('3' in x for x in ow), ow)
     S2=send('MYS','BLR')
-    owner(); ok('S3.2 Owner: promise shows the truck carrying it', any('as carrying these 3' in txt('#agent-'+d.replace('promise-','')) for d in p.eval_on_selector_all('[id^=promise-]','a=>a.map(x=>x.id)')))
+    owner(); c('#btn-waiting'); ok('S3.2 Owner: promise shows the truck carrying it', any('as carrying these 3' in txt('#agent-'+d.replace('promise-','')) for d in p.eval_on_selector_all('[id^=promise-]','a=>a.map(x=>x.id)')))
     open_count(S2,'BLR'); all_came()
     owner(); did=[d.replace('promise-','') for d in p.eval_on_selector_all('[id^=promise-]','a=>a.map(x=>x.id)') if ' in Load '+S2+'. ' in txt('#agent-'+d.replace('promise-',''))]
     ok('S3.3 After counting: "Mysuru sent it in Load X, counted" + Accept', bool(did) and has('#settle-'+did[0]))

@@ -2,7 +2,7 @@
 import { COMPANY, ITEMS, PARTIES, UNITS } from '../data/seed.ts';
 import { DRAFT_LABEL, route } from '../core.ts';
 import { taxLines } from './tax.ts';
-import { inr, dateTime } from './format.ts';
+import { inr } from './format.ts';
 
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const partyOf = (d: any) => d.partyInfo || (d.party ? PARTIES[d.party] : null);
@@ -61,13 +61,6 @@ export function printReport(html: string) {
   w.document.open(); w.document.write(html); w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch { /* ignore */ } }, 300);
   return true;
-}
-
-export function packSummary(state: any, drafts: any[], when: number) {
-  const total = drafts.reduce((a, d) => a + (entryAmount(d) || 0), 0);
-  const byType: Record<string, number> = {};
-  for (const d of drafts) byType[DRAFT_LABEL[d.type]] = (byType[DRAFT_LABEL[d.type]] || 0) + 1;
-  return `${COMPANY.name}: Tally entries, ${dateTime(when)}\n${Object.entries(byType).map(([k, n]) => `• ${n} × ${k}`).join('\n')}\nValue in party entries: ${inr(total)}\nThe printed report and Tally file follow.`;
 }
 
 // A delivery challan for a move with no money (goods moving between own units). Everything comes from the

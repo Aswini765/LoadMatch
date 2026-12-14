@@ -30,10 +30,11 @@ const SOPS: [string, string[]][] = [
     'Only 3 things show at a time; “Show more” for the rest. Tap any truck (underlined, ›) to read it: truck, driver, each step with its time, items sent and counted, photos.',
     '📅 Every promise has a date. Both owners are reminded the day before and on the day; after it, the card shows Late.',
     'Extra goods and accidents get a suggestion straight away. Anything that costs money goes to the accountant.',
+    'The number on Owner counts only what needs you now. Once you ask or decide, the card moves to “⏳ Waiting for others” and the number goes down; it comes back when they answer, the goods arrive, or the promised day comes.',
     'Staff requests: Yes or No, with a note. Things with nothing to do are under “Also today”.',
   ]],
   ['5 · Accountant', [
-    'To do: each debit note, credit note or bill the owner\'s decisions need, with party and amount. Tick “Done in Tally”.',
+    'One grid: each debit note, credit note or bill the owner\'s decisions need, with party and amount. Enter it in Tally, then tap “Mark entered”; the row shows Done.',
     'The report to print and one Tally file with all stock entries.',
   ]],
   ['Prototype note', [

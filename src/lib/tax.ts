@@ -16,13 +16,3 @@ export function taxLines(lines, party, fromState = COMPANY.state) {
   cgst = round2(cgst); sgst = round2(sgst); igst = round2(igst); taxable = round2(taxable);
   return { rows, intra, taxable, cgst, sgst, igst, total: round2(taxable + cgst + sgst + igst) };
 }
-
-// CGST s.34(2): a credit note must be declared by 30 November after the end of the
-// financial year of the original supply, or the annual return date, whichever is earlier.
-export function creditNoteDeadline(invoiceDateMs) {
-  const d = new Date(invoiceDateMs);
-  const fyEndYear = d.getMonth() >= 3 ? d.getFullYear() + 1 : d.getFullYear();
-  return new Date(fyEndYear, 10, 30, 23, 59).getTime();
-}
-
-export const daysLeft = (deadlineMs, now = Date.now()) => Math.ceil((deadlineMs - now) / 86400000);
