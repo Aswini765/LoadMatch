@@ -152,6 +152,7 @@ with sync_playwright() as pw:
     home(); who('staff'); unit('MYS'); c(f'#reply-TRK-{P}-sent_full')
     owner(); b2=int(re.sub(r'\D','',txt('#role-btn-owner')) or 0); ok('B4 The sender answered: it needs the owner again (count back up)', b2==b1+1, f'{b1} → {b2}')
     owner(); ok('P1 "We loaded it all" → photo check with two clear choices', has('#photo-check-TRK-'+P) and has('#count-right-TRK-'+P) and has('#recount-TRK-'+P), txt('#own-truck-TRK-'+P)[:200])
+    p.eval_on_selector('#photo-check-TRK-'+P,'e=>e.scrollIntoView()'); p.screenshot(path='/tmp/shots/photo-check.png')
     c('#recount-TRK-'+P); open_count(P,'BLR'); ok('P2 Count again: their store counts the truck again', has('#btn-all-came') or has('#btn-something-wrong'))
     c('#btn-something-wrong'); c('#r-missing-L1-plus'); c('#btn-submit-count'); W(500)
     owner(); ok('P3 Still short after the recount: photo check again', has('#count-right-TRK-'+P), '')

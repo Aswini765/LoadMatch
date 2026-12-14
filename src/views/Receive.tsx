@@ -416,8 +416,9 @@ function PartnerOwner({ partyId }: { partyId: string }) {
                   <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="loading" /><div className="font-bold">Their loading photo</div><div>Sent: {open.map((d: any) => `${s.lines.find((l: any) => l.id === d.lineId)?.qty} ${item(d.item)?.name.split(',')[0]}`).join(', ')}</div></div>
                   <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="stack" /><div className="font-bold">Your stack photo</div><div>Counted: {open.map((d: any) => `${s.receipt.lines?.[d.lineId]?.counted} ${item(d.item)?.name.split(',')[0]}`).join(', ')}</div></div>
                 </div>
-                <button id={`co-count-right-${s.id}`} onClick={() => decide(s.id, 'pay_less')} className={`${b} bg-emerald-600 text-white`}>✓ Our count is right: {CO_ACTIONS.pay_less}</button>
-                <button id={`co-recount-${s.id}`} onClick={() => dispatch({ type: 'REOPEN_COUNT', id: s.id, note: `${COMPANY.name} says they loaded it all: count again`, actor: me })} className={`${b} border-2 border-slate-300 bg-white text-slate-800`}>🔁 We may have miscounted: count again</button>
+                <div className="text-xs font-bold text-slate-800">Which photo is right?</div>
+                <button id={`co-count-right-${s.id}`} onClick={() => decide(s.id, 'pay_less')} className={`${b} bg-emerald-600 text-white text-left`}>✓ Our stack photo: lost on their truck, so we pay {COMPANY.name} less (debit note)</button>
+                <button id={`co-recount-${s.id}`} onClick={() => dispatch({ type: 'REOPEN_COUNT', id: s.id, note: `${COMPANY.name} says they loaded it all: count again`, actor: me })} className={`${b} border-2 border-slate-300 bg-white text-slate-800 text-left`}>🔁 Their loading photo: we miscounted, count again</button>
               </div>}
               {reply && <button id={`co-more-${s.id}`} onClick={() => { setMore(more === s.id ? '' : s.id); setPick(''); setDue(null); }} className="text-xs font-bold text-slate-500 underline cursor-pointer">{more === s.id ? '▲ Close' : '▼ Other options'}</button>}
               {more === s.id && <div id={`co-opts-${s.id}`} className="space-y-1.5 border-t border-slate-100 pt-2">

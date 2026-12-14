@@ -280,6 +280,14 @@ function claimPack(s: any, d: any) {
     'Loading and unloading photos are with us; we will share them on request. Please confirm when you will pay.'].join('\n');
 }
 
+// After "we loaded it all" and our count is right, the goods were lost on the way: say who pays, and why
+const WHY_LOST: Record<string, (sender: string) => string> = {
+  debit_note: (who) => `lost on their truck, so ${who} pays (debit note)`,
+  claim: () => 'lost on the road, so the transporter pays (claim)',
+  credit_note: () => 'lost on our truck, so the customer pays less (credit note)',
+  write_off: () => 'lost on the way, we take the loss',
+};
+
 // "We loaded it all": put both photos side by side and end with a clear outcome
 function PhotoCheck({ s, ds, sender }: { s: any; ds: any[]; sender: string }) {
   const { dispatch } = useStore();
@@ -296,8 +304,9 @@ function PhotoCheck({ s, ds, sender }: { s: any; ds: any[]; sender: string }) {
         <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="loading" /><div className="font-bold">Their loading photo</div><div>Sent: {s.lines.filter((l: any) => bad.some((d: any) => d.lineId === l.id)).map((l: any) => `${l.qty} ${shortItem(l.item)}`).join(', ')}</div></div>
         <div className="bg-white rounded-lg border border-slate-200 p-2 space-y-1"><Sample kind="stack" /><div className="font-bold">Your stack photo</div><div>Counted: {s.lines.filter((l: any) => bad.some((d: any) => d.lineId === l.id)).map((l: any) => `${s.receipt.lines?.[l.id]?.counted} ${shortItem(l.item)}`).join(', ')}</div></div>
       </div>
-      {a0 && <button id={`count-right-${s.id}`} onClick={right} className={`${b} bg-emerald-600 text-white`}>✓ Our count is right: {plain(a0, s)}</button>}
-      <button id={`recount-${s.id}`} onClick={recount} className={`${b} border-2 border-slate-300 bg-white text-slate-800`}>🔁 We may have miscounted: count again</button>
+      <div className="text-xs font-bold text-slate-800">Which photo is right?</div>
+      {a0 && <button id={`count-right-${s.id}`} onClick={right} className={`${b} bg-emerald-600 text-white text-left`}>✓ Our stack photo: {WHY_LOST[a0]?.(sender) || plain(a0, s)}</button>}
+      <button id={`recount-${s.id}`} onClick={recount} className={`${b} border-2 border-slate-300 bg-white text-slate-800 text-left`}>🔁 Their loading photo: we miscounted, count again</button>
     </div>
   );
 }
