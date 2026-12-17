@@ -3,7 +3,7 @@ import { useStore, route, diffsOf, countedByUs, atGate, receiverPath, loadName, 
 import { UNITS, PARTIES } from '../data/seed.ts';
 import { getUnit, setUnit, setMeName, me } from '../lib/who.ts';
 import { PhoneFrame, savedLang, saveLang, newToken } from './ui.tsx';
-import { when } from '../lib/format.ts';
+import { when, DAY_WORD } from '../lib/format.ts';
 import type { Go } from './ui.tsx';
 import { CameraButton, DateChips } from './sim.tsx';
 
@@ -84,7 +84,7 @@ const W: Record<string, Record<L, string>> = {
 const fromX = (x: string, l: L) => ({ en: `From ${x}`, hi: `${x} से`, kn: `${x}ಇಂದ`, te: `${x} నుండి` }[l]);
 const toX = (x: string, l: L) => ({ en: `To ${x}`, hi: `${x} को`, kn: `${x}ಗೆ`, te: `${x}కు` }[l]);
 const foundX = (x: string, what: string, load: string, l: L) => ({ en: `${x} found ${what} in ${load}`, hi: `${x} में ${load} में ${what} मिला`, kn: `${x}ನಲ್ಲಿ ${load}ನಲ್ಲಿ ${what}`, te: `${x}లో ${load}లో ${what}` }[l]);
-const dayText = (ms: number) => { const d = new Date(ms).toDateString(), t = new Date(), y = new Date(Date.now() + 86400000); return d === t.toDateString() ? 'today' : d === y.toDateString() ? 'tomorrow' : new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+const dayText = (ms: number, lang = 'en') => { const d = new Date(ms).toDateString(), t = new Date(), y = new Date(Date.now() + 86400000); const wd = (DAY_WORD as any)[lang] || DAY_WORD.en; return d === t.toDateString() ? wd[0] : d === y.toDateString() ? wd[1] : new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
 const reachedX = (x: string, l: L) => ({ en: `reached ${x}`, hi: `${x} पहुँची`, kn: `${x} ತಲುಪಿತು`, te: `${x} చేరింది` }[l]);
 
 const big = 'w-full min-h-[56px] rounded-2xl text-base font-bold flex items-center justify-center cursor-pointer';
@@ -307,7 +307,7 @@ export default function Staff({ go, initialId = null }: { go: Go; initialId?: st
                   <span className="flex-1 min-w-0">
                     <span className="block text-base font-bold text-slate-900">{s.returning ? w('backAccident') : fromX(from, l)}</span>
                     {s.truckNo && s.truckNo !== 'NOT KNOWN' && <Plate no={s.truckNo} />}
-                    <span className="block text-xs text-slate-600">{s.arrivedAt ? `📍 ${w('reached')}` : s.expectedOn ? `${w('expected')} ${dayText(s.expectedOn)}` : `${w('onTheWay')} · ${when(s.sentAt)}`} · {loadName(s.id)}</span>
+                    <span className="block text-xs text-slate-600">{s.arrivedAt ? `📍 ${w('reached')}` : s.expectedOn ? `${w('expected')} ${dayText(s.expectedOn, l)}` : `${w('onTheWay')} · ${when(s.sentAt, undefined, l)}`} · {loadName(s.id)}</span>
                   </span>
                 </span>
                 <span className="w-full min-h-[48px] rounded-xl bg-emerald-600 text-white text-base font-bold flex items-center justify-center">📍 {w('arrived')} → 🔢 {w('count')}</span>
@@ -321,7 +321,7 @@ export default function Staff({ go, initialId = null }: { go: Go; initialId?: st
         <div id="updates" className="space-y-1.5">
           <div className="text-sm font-bold text-slate-900">🔔 {w('updates')}</div>
           {!updates.length && <div className="text-xs text-slate-500">{w('noNews')}</div>}
-          {(allNews ? updates.slice(0, 6) : updates.slice(0, 3)).map((n, i) => <div key={i} className={`rounded-xl border px-3 py-2 text-sm flex items-start gap-2 ${n.tone}`}><span className="text-lg leading-none">{n.icon}</span><span className="flex-1">{n.text}<span className="block text-[11px] text-slate-500">{when(n.at)}</span></span></div>)}
+          {(allNews ? updates.slice(0, 6) : updates.slice(0, 3)).map((n, i) => <div key={i} className={`rounded-xl border px-3 py-2 text-sm flex items-start gap-2 ${n.tone}`}><span className="text-lg leading-none">{n.icon}</span><span className="flex-1">{n.text}<span className="block text-[11px] text-slate-500">{when(n.at, undefined, l)}</span></span></div>)}
           {updates.length > 3 && <button id="btn-news-all" onClick={() => setAllNews(!allNews)} className="text-xs font-bold text-slate-500 underline cursor-pointer">{allNews ? '−' : `+${Math.min(updates.length, 6) - 3}`}</button>}
         </div>
 
@@ -329,7 +329,7 @@ export default function Staff({ go, initialId = null }: { go: Go; initialId?: st
         {showOld && <div className="space-y-1.5">{old.map((s: any) => {
           const bad = diffsOf(state, s.id).length > 0;
           const [from, to] = route(s).split(' → ');
-          return <button key={s.id} id={`old-${s.id}`} onClick={() => go('dispatch', { id: s.id })} className="w-full text-left rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm flex items-center gap-2 cursor-pointer"><span className="text-lg">{s.cancelledAt ? '✖️' : bad ? '⚠️' : '✅'}</span><span className="flex-1 truncate">{s.toUnit === unit ? fromX(from, l) : toX(to, l)} · {loadName(s.id)}</span><span className="text-[11px] text-slate-500">{when(s.receipt?.at || s.cancelledAt)}</span></button>;
+          return <button key={s.id} id={`old-${s.id}`} onClick={() => go('dispatch', { id: s.id })} className="w-full text-left rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm flex items-center gap-2 cursor-pointer"><span className="text-lg">{s.cancelledAt ? '✖️' : bad ? '⚠️' : '✅'}</span><span className="flex-1 truncate">{s.toUnit === unit ? fromX(from, l) : toX(to, l)} · {loadName(s.id)}</span><span className="text-[11px] text-slate-500">{when(s.receipt?.at || s.cancelledAt, undefined, l)}</span></button>;
         })}</div>}
       </div>
     </PhoneFrame>

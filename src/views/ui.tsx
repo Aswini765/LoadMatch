@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { readableText, speakLines, stopSpeaking, SPEAK_TEXT, type SpeakLang } from '../lib/speak.ts';
 import { STATUS_META, useStore } from '../store.tsx';
 import { LANGS, kindWord } from '../i18n.ts';
 import { savePhotos, photoData, openPhoto, type PhotoRef } from '../lib/photos.ts';
@@ -43,9 +44,36 @@ export function PageHeader({ title, sub, right }: { title: string; sub: string; 
 export const savedLang = () => { try { return localStorage.getItem('loadmatch-lang') || 'en'; } catch { return 'en'; } };
 export const saveLang = (l: string) => { try { localStorage.setItem('loadmatch-lang', l); } catch { /* ignore */ } };
 
+// 🔊 Reads the screen below aloud in the chosen language; tap again to stop. Stops when the language or screen changes.
+function SpeakButton({ lang, target }: { lang: string; target: React.RefObject<HTMLDivElement | null> }) {
+  const l = (['en', 'hi', 'kn', 'te'].includes(lang) ? lang : 'en') as SpeakLang;
+  const [on, setOn] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { stopSpeaking(); setOn(false); setMsg(''); }, [lang]);
+  useEffect(() => () => stopSpeaking(), []);
+  const toggle = async () => {
+    if (on) { stopSpeaking(); setOn(false); return; }
+    setMsg('');
+    const lines = target.current ? readableText(target.current) : [];
+    const r = await speakLines(lines, l, () => setOn(false));
+    if (r === 'ok') setOn(true);
+    else setMsg(SPEAK_TEXT[r === 'no_voice' ? 'noVoice' : 'unsupported'][l]);
+  };
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <button id="btn-speak" onClick={toggle} aria-label={SPEAK_TEXT[on ? 'stop' : 'read'][l]}
+        className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border shadow-2xs ${on ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-800 border-slate-300'}`}>
+        <span aria-hidden>{on ? '⏹' : '🔊'}</span>{SPEAK_TEXT[on ? 'stop' : 'read'][l]}
+      </button>
+      {msg && <span id="speak-msg" className="text-[10px] leading-tight text-amber-800 font-semibold">{msg}</span>}
+    </div>
+  );
+}
+
 export function PhoneFrame({ title, sub, lang, setLang, children }: { title: string; sub: string; lang: string; setLang: (l: string) => void; children?: React.ReactNode }) {
   const { state } = useStore();
   const langs = Object.keys(LANGS).filter((l) => l === 'en' || state.settings.languages[l] !== false);
+  const body = useRef<HTMLDivElement>(null);
   return (
     <div className="w-full flex flex-col items-center justify-start pb-12 px-2 sm:px-4">
       <div className="w-full max-w-[440px] bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden flex flex-col min-h-[560px]">
@@ -56,7 +84,8 @@ export function PhoneFrame({ title, sub, lang, setLang, children }: { title: str
             <div className="text-[11px] text-emerald-200 truncate">{sub}</div>
           </div>
         </div>
-        <div className="bg-slate-100 px-3 py-1.5 border-b border-slate-200 flex items-center justify-end">
+        <div data-noread className="bg-slate-100 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2">
+          <SpeakButton lang={lang} target={body} />
           <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 shadow-2xs">
             {langs.map((l) => (
               <button key={l} id={`lang-${l}`} onClick={() => setLang(l)}
@@ -64,7 +93,7 @@ export function PhoneFrame({ title, sub, lang, setLang, children }: { title: str
             ))}
           </div>
         </div>
-        <div className="p-4 sm:p-5 space-y-4 bg-white flex-1 flex flex-col">{children}</div>
+        <div ref={body} className="p-4 sm:p-5 space-y-4 bg-white flex-1 flex flex-col">{children}</div>
       </div>
     </div>
   );

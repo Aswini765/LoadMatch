@@ -63,7 +63,7 @@ function TruckList({ lang, open, create }: { lang: string; open: (id: string) =>
                 {late && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-rose-50 text-rose-800 border-rose-200">{duration(now - s.sentAt)}</span>}
               </div>
               <div className="text-[11px] text-slate-600 mt-0.5 truncate">{route(s)}</div>
-              <div className="text-[11px] text-slate-500">{loadName(s.id)} • {s.lines.length} {s.lines.length === 1 ? 'item' : 'items'} • {when(s.createdAt, now)}</div>
+              <div className="text-[11px] text-slate-500">{loadName(s.id)} • {s.lines.length} {s.lines.length === 1 ? 'item' : 'items'} • {when(s.createdAt, now, lang)}</div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
@@ -297,7 +297,7 @@ function TruckDetail({ lang, id, onBack }: { lang: string; id: string; onBack: (
       </div>
       {s.receipt && (
         <div id="sender-result" className={`rounded-xl p-3 text-xs border space-y-1 ${st === 'MATCHED' ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-amber-50 border-amber-200 text-amber-950'}`}>
-          <div className="font-bold flex items-center">{st === 'MATCHED' ? <CheckCircle2 className="w-4 h-4 mr-1" /> : <AlertTriangle className="w-4 h-4 mr-1" />}{t('receiverResult', lang)} · {s.receipt.by}, {when(s.receipt.at, now)}</div>
+          <div className="font-bold flex items-center">{st === 'MATCHED' ? <CheckCircle2 className="w-4 h-4 mr-1" /> : <AlertTriangle className="w-4 h-4 mr-1" />}{t('receiverResult', lang)} · {s.receipt.by}, {when(s.receipt.at, now, lang)}</div>
           <pre className="whitespace-pre-wrap font-sans leading-relaxed">{resultText(state, s, lang).split('\n').slice(1).join('\n')}</pre>
         </div>
       )}

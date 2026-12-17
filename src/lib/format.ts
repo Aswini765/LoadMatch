@@ -28,10 +28,15 @@ export const tallyDate = (ms) => {
 };
 
 // Day-aware clock time: "today 17:00", "tomorrow 11:00", "yesterday 10:31", else "10 Nov 17:00"
-export const when = (ms, now = Date.now()) => {
+// today / tomorrow / yesterday in the staff member's language (so read-aloud stays in one language)
+export const DAY_WORD = {
+  en: ['today', 'tomorrow', 'yesterday'], hi: ['आज', 'कल', 'बीते कल'], kn: ['ಇಂದು', 'ನಾಳೆ', 'ನಿನ್ನೆ'], te: ['ఈరోజు', 'రేపు', 'నిన్న'],
+};
+export const when = (ms, now = Date.now(), lang = 'en') => {
   const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
   const days = Math.floor((ms - d0.getTime()) / 86400000);
-  const label = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : new Date(ms).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const wd = DAY_WORD[lang] || DAY_WORD.en;
+  const label = days === 0 ? wd[0] : days === 1 ? wd[1] : days === -1 ? wd[2] : new Date(ms).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
   return `${label} ${time(ms)}`;
 };
 

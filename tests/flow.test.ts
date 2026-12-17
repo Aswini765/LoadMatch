@@ -5,6 +5,7 @@ import {
   reducer, buildInitialState, shipmentOf, packLoad, unpackLoad, packCount, unpackCount, optionsFor, diffsOf, diffOf, shipmentStatus, receiptOverdue, diffOverdue, truckSummary, evidenceText, importOrder,
   suggestFor, cameLater, senderIsUs, dueWhen, partnerJoined, accountantRows, accountantTodo,
 } from '../src/core.ts';
+import { cleanForSpeech } from '../src/lib/speak.ts';
 import { voucherXml } from '../src/lib/tally.ts';
 import { taxLines } from '../src/lib/tax.ts';
 import { PARTIES, ITEMS } from '../src/data/seed.ts';
@@ -687,6 +688,11 @@ test('accountant: one row per truck decision in every flow; only the accountant 
   assert.equal(accountantTodo(s).length, before - 1);
   assert.ok(accountantRows(s).find((r: any) => r.key === rows[0].key).done);
   assert.ok(draftsFor(s, id).filter((x: any) => x.type === 'debit_note').every((x: any) => x.status === 'sent'));
+});
+
+test('read aloud: screen text is cleaned for speaking (no emojis or arrows, no repeats)', () => {
+  const lines = cleanForSpeech('🚚 Load 1049 · left for Deccan ›\n\n✓ All came\n✓ All came\nಕನ್ನಡ ▼ ಪಠ್ಯ\n›');
+  assert.deepEqual(lines, ['Load 1049, left for Deccan', 'All came', 'ಕನ್ನಡ, ಪಠ್ಯ']);
 });
 
 console.log(`\n${passed} tests passed`);

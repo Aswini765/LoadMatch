@@ -57,7 +57,7 @@ export function ReceiveTab({ initialAdd = null }: { initialAdd?: string | null }
               <div className="min-w-0">
                 <div className="flex items-center gap-2"><span className="text-xs font-bold text-slate-900">{s.truckNo}</span><span className="text-[10px] text-slate-500">{FLOW_LABEL[s.flow]}</span>{s.returning && <span className="text-[10px] font-bold text-rose-700">Coming back after accident</span>}</div>
                 <div className="text-[11px] text-slate-600 mt-0.5 truncate">{route(s)}</div>
-                <div className="text-[11px] text-slate-500">{loadName(s.id)} • {s.lines.length} {s.lines.length === 1 ? 'item' : 'items'} • {s.sentAt ? when(s.sentAt) : when(s.createdAt)}</div>
+                <div className="text-[11px] text-slate-500">{loadName(s.id)} • {s.lines.length} {s.lines.length === 1 ? 'item' : 'items'} • {s.sentAt ? when(s.sentAt, undefined, lang) : when(s.createdAt, undefined, lang)}</div>
               </div>
               <span className="text-xs font-bold text-emerald-800 flex items-center shrink-0"><PackageCheck className="w-4 h-4 mr-1" />{t('countThis', lang)}<ArrowRight className="w-3.5 h-3.5 ml-0.5" /></span>
             </button>
@@ -307,7 +307,7 @@ function Done({ s, state, remote, lang, setLang, head, w }: { s: any; state: any
         </div>}
         {(() => { try { return sessionStorage.getItem('lm-as-store'); } catch { return null; } })() && <div id="co-owner-told" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950">🔔 Your owner is told now{matched ? '' : ' and decides whether to send it to the sender'}. <a id="btn-see-owner" href={`#/co/${sessionStorage.getItem('lm-as-store')}/owner`} className="font-bold underline">Demo: see it as the owner →</a></div>}
         {(() => { try { return sessionStorage.getItem('lm-as-store'); } catch { return null; } })() && <a id="btn-back-store" href={`#/co/${sessionStorage.getItem('lm-as-store')}/staff`} className="block text-sm font-bold text-emerald-800 underline">← {w('backStore')}</a>}
-        <div className="text-[11px] text-slate-500 flex items-center"><Lock className="w-3.5 h-3.5 mr-1" />{w('lockedBy')} {s.receipt.by}, {when(s.receipt.at)}</div>
+        <div className="text-[11px] text-slate-500 flex items-center"><Lock className="w-3.5 h-3.5 mr-1" />{w('lockedBy')} {s.receipt.by}, {when(s.receipt.at, undefined, lang)}</div>
       </div>
     </PhoneFrame>
   );
@@ -595,7 +595,7 @@ export function PartnerStore({ partyId }: { partyId: string }) {
           <div className="text-sm font-bold text-slate-900">🔔 Updates</div>
           {!list.length && <div className="text-xs text-slate-500">No news</div>}
           {list.slice(0, 3).map((x: any) => { const r = doneOf(x); const bad = r && Object.values(r.lines || {}).some((v: any, i) => v.damaged || v.counted !== (shipmentOf(state, x.id)?.lines[i]?.qty ?? v.counted)); return (
-            <button key={x.id} id={`co-up-${x.id}`} onClick={() => go(x, false)} className={`w-full text-left rounded-xl border px-3 py-2 text-sm flex items-start gap-2 cursor-pointer ${!r ? 'bg-sky-50 border-sky-200' : bad ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}><span className="text-lg leading-none">{!r ? '🚚' : bad ? '⚠️' : '✅'}</span><span className="flex-1">{loadName(x.id)} {!r ? `coming from ${x.from}` : bad ? 'counted: does not match. Your owner is told' : 'counted, all OK'}<span className="block text-[11px] text-slate-500">{when(r?.at || x.at)}</span></span></button>); })}
+            <button key={x.id} id={`co-up-${x.id}`} onClick={() => go(x, false)} className={`w-full text-left rounded-xl border px-3 py-2 text-sm flex items-start gap-2 cursor-pointer ${!r ? 'bg-sky-50 border-sky-200' : bad ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}><span className="text-lg leading-none">{!r ? '🚚' : bad ? '⚠️' : '✅'}</span><span className="flex-1">{loadName(x.id)} {!r ? `coming from ${x.from}` : bad ? 'counted: does not match. Your owner is told' : 'counted, all OK'}<span className="block text-[11px] text-slate-500">{when(r?.at || x.at, undefined, lang)}</span></span></button>); })}
         </div>
         {counted.length > 0 && <div className="text-[11px] text-slate-500">🗂 Counted trucks: {counted.length}</div>}
         <div className="text-[11px] text-slate-400">Demo: this is {p?.name}'s own LoadMatch. Trucks their owner saved from a WhatsApp link show here.</div>
